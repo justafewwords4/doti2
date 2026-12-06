@@ -272,11 +272,11 @@ workspace "chat"
 
 // Items to spawn at startup.
 spawn-at-startup "dbus-update-activation-environment" "--systemd" "WAYLAND_DISPLAY" "XDG_CURRENT_DESKTOP" "DISPLAY"
-spawn-sh-at-startup "waybar -c ~/.config/waybar/niri/config.jsonc"
+spawn-at-startup "/home/felipe/.local/bin/ironbar"
 spawn-at-startup "/usr/local/bin/restore-wallpaper"
 spawn-at-startup "/usr/libexec/polkit-mate-authentication-agent-1"
 spawn-at-startup "nm-applet"
-spawn-at-startup "mako"
+spawn-at-startup "swaync"
 
 // Apps for the second workspace ("chat").
 spawn-at-startup "/home/felipe/zen/zen" "https://chat.google.com"
@@ -498,8 +498,9 @@ binds {
     Mod+F2 hotkey-overlay-title="Open Fuzzel" { spawn "fuzzel"; }
     Ctrl+Alt+L hotkey-overlay-title="Open Fuzzel" { spawn "fuzzel"; }
     Mod+B hotkey-overlay-title="Open Browser: Brave Browser" { spawn "brave-browser"; }
-    Alt+W hotkey-overlay-title="Toggle Waybar On/Off" { spawn "waybar-toggle"; }
-    Mod+Shift+W hotkey-overlay-title="Waybar Options" { spawn-sh "exec waybar-icon-toggle dialog"; }
+    Alt+W hotkey-overlay-title="Toggle Ironbar On/Off" { spawn "/home/felipe/.local/bin/ironbar" "bar" "main" "toggle-visible"; }
+    // Mod+Shift+W hotkey-overlay-title="Waybar Options" { spawn-sh "exec waybar-icon-toggle dialog"; }
+    Mod+N hotkey-overlay-title="Toggle Notification Center (SwayNC)" { spawn "swaync-client" "-t" "-sw"; }
     Mod+A hotkey-overlay-title="Toggle Random BG Once" { spawn-sh "exec random-wallpaper once"; }
     Mod+Shift+A hotkey-overlay-title="Wallpapers" { spawn "waypaper-update-wrapper"; }
     Mod+G hotkey-overlay-title="Reset Gamma Control" { spawn-sh "exec wlr-gamma-tool -r -a"; }

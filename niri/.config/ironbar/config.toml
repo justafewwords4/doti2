@@ -1,0 +1,150 @@
+name = "main"
+position = "top"
+height = 30
+anchor_to_edges = true
+
+# === LEFT ===
+[[start]]
+type = "custom"
+name = "launchers"
+
+[[start.bar]]
+type = "button"
+name = "launcher-menu"
+label = "󰀻"
+tooltip = "Fuzzel"
+on_click = "!fuzzel"
+
+[[start.bar]]
+type = "button"
+name = "launcher-files"
+label = ""
+tooltip = "Thunar"
+on_click = "!thunar"
+
+[[start.bar]]
+type = "button"
+name = "launcher-term"
+label = ""
+tooltip = "Terminal"
+on_click = "!x-terminal-emulator"
+
+[[start.bar]]
+type = "button"
+name = "launcher-web"
+label = "󰖟"
+tooltip = "Navegador"
+on_click = "!brave-browser"
+
+[[start]]
+type = "workspaces"
+all_monitors = false
+sort = "index"
+
+[[start]]
+type = "focused"
+show_icon = true
+icon_size = 16
+truncate = "end"
+
+# === CENTER ===
+[[center]]
+type = "clock"
+format = "%a %d %b  %H:%M"
+
+# === RIGHT ===
+[[end]]
+type = "sys_info"
+format = [
+  " {cpu_percent}%",
+  " {memory_percent}%"
+]
+
+[end.interval]
+cpu = 3
+memory = 10
+
+[[end]]
+type = "volume"
+format = "{icon} {percentage}%"
+mute_format = "{icon} muted"
+max_volume = 100
+
+[end.icons]
+volume = "󰕾"
+muted = "󰝟"
+
+[end.profiles.medium]
+when = 66.66
+[end.profiles.medium.icons]
+volume = "󰖀"
+
+[end.profiles.low]
+when = 33.33
+[end.profiles.low.icons]
+volume = "󰕿"
+
+[[end]]
+type = "network_manager"
+icon_size = 16
+
+[[end]]
+type = "bluetooth"
+icon_size = 16
+
+[end.format]
+not_found = "󰂲"
+disabled = "󰂲"
+enabled = "󰂯"
+connected = "󰂱 {device_alias}"
+connected_battery = "󰂱 {device_alias} {device_battery_percent}%"
+
+[end.popup]
+header = "󰂯 Bluetooth"
+disabled = "{adapter_status}"
+
+[end.popup.device]
+header = "{device_alias}"
+header_battery = "{device_alias}"
+footer = "{device_status}"
+footer_battery = "{device_status} • {device_battery_percent}%"
+
+[[end]]
+type = "battery"
+format = "{percentage}%"
+icon_size = 16
+show_icon = true
+show_label = true
+
+[end.profiles.warning]
+when = { percent = 30, charging = false }
+
+[end.profiles.critical]
+when = { percent = 15, charging = false }
+
+[[end]]
+type = "tray"
+icon_size = 16
+
+[[end]]
+type = "notifications"
+show_count = true
+
+[end.icons]
+closed_none = "󰂚"
+closed_some = "󱅫"
+closed_dnd = "󰂛"
+open_none = "󰂚"
+open_some = "󱅫"
+open_dnd = "󰂛"
+
+[[end]]
+type = "custom"
+name = "power"
+
+[[end.bar]]
+type = "button"
+name = "power-btn"
+label = ""
+tooltip = "Salir"
+on_click = "!ld-logout"

@@ -1,0 +1,235 @@
+/* Ironbar theme matching Waydog + Niri (#F47321 accent) */
+
+@define-color bg         rgba(21, 22, 23, 0.80);
+@define-color surface    rgba(48, 53, 56, 0.80);
+@define-color surface-hi #454B4D;
+@define-color border     #2E3E46;
+@define-color accent     #F47321;
+@define-color text       #E0E0E0;
+@define-color text-dim   #A8A8A8;
+@define-color green      #A3BE8C;
+@define-color yellow     #EBCB8B;
+@define-color orange     #D08770;
+@define-color violet     #9E9BC2;
+@define-color blue       #97B6C7;
+@define-color red        #FF7D7D;
+@define-color indigo     #928ADE;
+@define-color peach      #D18679;
+@define-color brightgrn  #80D99A;
+@define-color cyan       #50B1BF;
+
+* {
+  font-family: "DejaVu Sans", "Hasklug Nerd Font", "FontAwesome", sans-serif;
+  font-size: 12.5px;
+  border: none;
+  box-shadow: none;
+}
+
+window,
+.background {
+  background-color: @bg;
+  color: @text;
+}
+
+#bar {
+  background-color: @bg;
+  padding: 2px 6px;
+}
+
+button {
+  background: transparent;
+  color: @text;
+  border-radius: 8px;
+  padding: 2px 7px;
+  margin: 0 2px;
+  min-height: 0;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+button:hover {
+  background-color: @surface-hi;
+  color: #ffffff;
+}
+
+/* Quick launchers */
+#launchers button {
+  background-color: @surface;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
+#launchers button:hover {
+  background-color: @surface-hi;
+}
+
+#launcher-menu {
+  color: @indigo;
+}
+
+#launcher-files {
+  color: @peach;
+}
+
+#launcher-term {
+  color: @brightgrn;
+}
+
+#launcher-web {
+  color: @cyan;
+}
+
+/* Workspaces */
+.workspaces {
+  margin: 0 6px;
+}
+
+.workspaces .item {
+  color: @text-dim;
+  background: transparent;
+  border-radius: 8px;
+  padding: 2px 8px;
+  margin: 0 2px;
+  font-size: 12px;
+}
+
+.workspaces .item.visible,
+.workspaces .item.focused {
+  background-color: @surface;
+  color: #ffffff;
+  border-bottom: 2px solid @accent;
+}
+
+.workspaces .item.urgent {
+  background-color: rgba(184, 47, 47, 0.75);
+  color: #ffffff;
+}
+
+/* Focused window */
+.focused {
+  color: @text-dim;
+  margin-left: 6px;
+}
+
+/* Clock */
+.clock {
+  background-color: @surface;
+  color: @text;
+  border-radius: 8px;
+  padding: 2px 10px;
+  font-weight: 600;
+}
+
+.clock:hover {
+  background-color: @surface-hi;
+  color: #ffffff;
+}
+
+/* System info */
+.sysinfo {
+  color: @yellow;
+  margin: 0 4px;
+}
+
+.sysinfo .item {
+  padding: 0 5px;
+}
+
+/* Volume */
+.volume {
+  color: @violet;
+}
+
+/* Network */
+.network_manager {
+  color: @blue;
+  padding: 0 4px;
+}
+
+/* Bluetooth */
+.bluetooth {
+  color: @blue;
+  padding: 0 6px;
+}
+
+.popup-bluetooth .header {
+  font-weight: bold;
+  padding-bottom: 6px;
+}
+
+.popup-bluetooth .device {
+  background-color: @surface;
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin: 4px 0;
+}
+
+/* Battery */
+.battery {
+  color: @green;
+}
+
+.battery.warning {
+  color: @yellow;
+}
+
+.battery.critical {
+  color: @red;
+  background-color: rgba(191, 97, 106, 0.2);
+}
+
+/* Tray */
+.tray {
+  padding: 0 4px;
+}
+
+/* SwayNC Notifications button */
+.notifications {
+  background-color: @surface;
+  color: @text;
+  border-radius: 8px;
+  padding: 2px 9px;
+  margin: 0 2px;
+}
+
+.notifications:hover {
+  background-color: @surface-hi;
+  color: @accent;
+}
+
+.notifications .count {
+  background-color: @accent;
+  color: #151617;
+  border-radius: 10px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+/* Power button */
+#power-btn {
+  background-color: @surface;
+  color: @blue;
+  padding: 2px 9px;
+  margin-left: 2px;
+}
+
+#power-btn:hover {
+  background-color: @surface-hi;
+  color: @accent;
+}
+
+/* Popups (clock calendar, volume mixer, etc.) */
+.popup {
+  background-color: rgba(21, 22, 23, 0.94);
+  color: @text;
+  border: 1px solid @border;
+  border-radius: 12px;
+  padding: 10px;
+}
+
+tooltip {
+  background-color: @surface;
+  color: @text;
+  border: 1px solid @border;
+  border-radius: 8px;
+}
