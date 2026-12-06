@@ -9,8 +9,8 @@
 (setq display-line-numbers-type `relative)
 (setq org-ellipsis " ⤷")
 (setq org-directory "~/Sync/org")
-(setq doom-font (font-spec :family "UbuntuMono Nerd Font Propo" :size 18)
-      doom-variable-pitch-font (font-spec :family "UbuntuMono Nerd Font Propo" :size 18))
+(setq doom-font (font-spec :family "Hasklug Nerd Font" :size 18)
+      doom-variable-pitch-font (font-spec :family "Hasklug Nerd Font" :size 18))
 #+end_src
 
 * Org Mode Stuff
