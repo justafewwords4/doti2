@@ -1,0 +1,27 @@
+[
+  {
+    "plugin_id": "always-done-sound",
+    "name": "Always Done Sound",
+    "version": "0.1.0",
+    "min_herdr_version": "0.9.0",
+    "description": "Play a sound whenever an AI agent finishes working, regardless of focus",
+    "manifest_path": "/home/felipe/.config/herdr/local-plugins/always-done-sound/herdr-plugin.toml",
+    "plugin_root": "/home/felipe/.config/herdr/local-plugins/always-done-sound",
+    "enabled": true,
+    "platforms": [
+      "linux"
+    ],
+    "events": [
+      {
+        "on": "pane.agent_status_changed",
+        "command": [
+          "python3",
+          "on_agent_status.py"
+        ]
+      }
+    ],
+    "source": {
+      "kind": "local"
+    }
+  }
+]
