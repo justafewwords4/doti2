@@ -510,7 +510,7 @@ binds {
     Mod+z hotkey-overlay-title="Hotcorners" { spawn "hotcorners-toggle"; }
     Mod+Return hotkey-overlay-title="Open a Terminal: x-terminal-emulator" { spawn "x-terminal-emulator"; }
     Mod+D hotkey-overlay-title="Application Menu: wmenu" { spawn "wdmenu"; }
-    Super+Alt+L hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
+    Mod+Shift+X hotkey-overlay-title="Lock the Screen: swaylock" { spawn "swaylock"; }
 
     // Use spawn-sh to run a shell command. Do this if you need pipes, multiple commands, etc.
     // Note: the entire command goes as a single argument. It's passed verbatim to `sh -c`.
@@ -722,6 +722,12 @@ binds {
     // Finer height adjustments when in column with other windows.
     Mod+Shift+Minus { set-window-height "-10%"; }
     Mod+Shift+Equal { set-window-height "+10%"; }
+
+    // Resize windows with Super+Alt+HJKL.
+    Super+Alt+H { set-column-width "-10%"; }
+    Super+Alt+L { set-column-width "+10%"; }
+    Super+Alt+J { set-window-height "-10%"; }
+    Super+Alt+K { set-window-height "+10%"; }
 
     // Move the focused window between the floating and the tiling layout.
     Mod+V       { toggle-window-floating; }
