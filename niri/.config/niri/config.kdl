@@ -501,6 +501,7 @@ binds {
     Alt+W hotkey-overlay-title="Toggle Ironbar On/Off" { spawn "/home/felipe/.local/bin/ironbar" "bar" "main" "toggle-visible"; }
     // Mod+Shift+W hotkey-overlay-title="Waybar Options" { spawn-sh "exec waybar-icon-toggle dialog"; }
     Mod+N hotkey-overlay-title="Toggle Notification Center (SwayNC)" { spawn "swaync-client" "-t" "-sw"; }
+    Mod+Shift+N hotkey-overlay-title="Clear All Notifications (SwayNC)" { spawn "swaync-client" "-C" "-sw"; }
     Mod+A hotkey-overlay-title="Toggle Random BG Once" { spawn-sh "exec random-wallpaper once"; }
     Mod+Shift+A hotkey-overlay-title="Wallpapers" { spawn "waypaper-update-wrapper"; }
     Mod+G hotkey-overlay-title="Reset Gamma Control" { spawn-sh "exec wlr-gamma-tool -r -a"; }
