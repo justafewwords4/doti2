@@ -118,6 +118,15 @@
 (evil-define-key 'insert 'global-map (kbd "C-l") 'evil-forward-char)
 #+end_src
 
+** Acentos en Wayland (PGTK)
+#+begin_src emacs-lisp :tangle yes
+;; Doom desactiva el contexto IM de GTK en PGTK, lo que rompe las teclas muertas (acentos).
+(setq pgtk-use-im-context-on-new-connection t)
+(when (and (eq window-system 'pgtk)
+           (fboundp 'pgtk-use-im-context))
+  (pgtk-use-im-context t))
+#+end_src
+
 * Packages
 ** Beacon
 #+begin_src emacs-lisp
