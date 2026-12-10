@@ -100,7 +100,7 @@
 (map! :map general-override-mode-map :desc "Close buffer" :n "sq" 'evil-save-and-close)
 (map! :map general-override-mode-map :desc "Vertical Split" :n "so" 'evil-window-split)
 (map! :map general-override-mode-map :desc "Horizontal Split" :n "sv" 'evil-window-vsplit)
-(map! :map general-override-mode-map :desc "Delete Buffer" :n "sd" 'evil-delete-buffer)
+(map! :map general-override-mode-map :desc "Delete Buffer" :n "sx" 'evil-delete-buffer)
 (map! :map general-override-mode-map :desc "Go Right Window" :n "sl" 'evil-window-right)
 (map! :map general-override-mode-map :desc "Go Left Window" :n "sh" 'evil-window-left)
 (map! :map general-override-mode-map :desc "Go Down Window" :n "sj" 'evil-window-down)
@@ -116,6 +116,29 @@
 (evil-define-key 'insert 'global-map (kbd "C-k") 'evil-previous-line)
 (evil-define-key 'insert 'global-map (kbd "C-h") 'evil-backward-char)
 (evil-define-key 'insert 'global-map (kbd "C-l") 'evil-forward-char)
+#+end_src
+
+** Denote (Segundo Cerebro)
+#+begin_src emacs-lisp
+(defun my/open-second-brain-index ()
+  "Abre el índice raíz del Segundo Cerebro."
+  (interactive)
+  (find-file "/home/felipe/Sync/org/index.org"))
+
+(map! :map general-override-mode-map
+      (:prefix ("sd" . "Denote")
+       :desc "Nueva nota (Denote)"               :n "n" #'denote
+       :desc "Nueva nota en subdirectorio"       :n "s" #'denote-subdirectory
+       :desc "Abrir o crear nota"                :n "o" #'denote-open-or-create
+       :desc "Insertar enlace a nota"            :n "i" #'denote-link
+       :desc "Enlazar o crear nota"              :n "I" #'denote-link-or-create
+       :desc "Agregar lista de enlaces (patrón)" :n "l" #'denote-add-links
+       :desc "Ver backlinks"                     :n "b" #'denote-backlinks
+       :desc "Renombrar archivo y cabecera"      :n "r" #'denote-rename-file
+       :desc "Renombrar desde cabecera"          :n "R" #'denote-rename-file-using-front-matter
+       :desc "Buscar en Segundo Cerebro"         :n "f" #'my/second-brain-search
+       :desc "Vistas Dashboard (org-ql)"         :n "v" #'org-ql-view
+       :desc "Abrir índice (Hub)"                :n "h" #'my/open-second-brain-index))
 #+end_src
 
 ** Acentos en Wayland (PGTK)
@@ -149,4 +172,11 @@
 (add-hook 'text-mode-hook
           (lambda ()
             (setq captain-predicate (lambda () t))))
+#+end_src
+
+* Denote
+
+#+begin_src emacs-lisp
+(load "/home/felipe/Sync/org/config/emacs-second-brain.el")
+(setq denote-prompts '(subdirectory title keywords))
 #+end_src
