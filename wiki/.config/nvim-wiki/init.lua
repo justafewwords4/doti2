@@ -42,6 +42,16 @@ vim.keymap.set("n", "sj", "<C-w>j", { desc = "Ir al panel inferior" })
 vim.keymap.set("n", "sk", "<C-w>k", { desc = "Ir al panel superior" })
 vim.keymap.set("n", "sd", "<cmd>bdelete<cr>", { desc = "Borrar buffer actual" })
 vim.keymap.set("n", "<leader>qq", "<cmd>qa<cr>", { desc = "Salir de Neovim" })
+vim.keymap.set("n", "<leader>h", function()
+  for _, name in ipairs({ "inicio.md", "Inicio.md", "index.md" }) do
+    local path = vim.fs.joinpath(wiki_dir, name)
+    if (vim.uv or vim.loop).fs_stat(path) then
+      vim.cmd.edit(vim.fn.fnameescape(path))
+      return
+    end
+  end
+  vim.notify("No se encontró inicio.md, Inicio.md ni index.md en " .. wiki_dir, vim.log.levels.WARN)
+end, { desc = "Ir al inicio del Wiki" })
 
 -- Ajustes específicos para lectura y escritura cómoda en Markdown
 vim.api.nvim_create_autocmd("FileType", {
@@ -242,7 +252,7 @@ require("lazy").setup({
       ft = { "markdown" },
       opts = {
         default = {
-          dir_path = "assets",
+          dir_path = "00-assets",
           file_name = "%Y-%m-%d-%H-%M-%S",
           prompt_for_file_name = true,
           embed_image_as_base64 = false,
@@ -305,18 +315,18 @@ require("lazy").setup({
         },
 
         daily_notes = {
-          folder = "diario",
+          folder = "00-diario",
           date_format = "%Y-%m-%d",
         },
 
         templates = {
-          folder = "plantillas",
+          folder = "00-plantillas",
           date_format = "%Y-%m-%d",
           time_format = "%H:%M",
         },
 
         attachments = {
-          folder = "assets",
+          folder = "00-assets",
         },
 
         -- Usa nombres legibles para nuevas notas en lugar de IDs numéricos
@@ -332,6 +342,24 @@ require("lazy").setup({
         { "<leader>oo", "<cmd>Obsidian quick_switch<cr>", desc = "Abrir / cambiar nota" },
         { "<leader>os", "<cmd>Obsidian search<cr>", desc = "Buscar texto en notas" },
         { "<leader>on", "<cmd>Obsidian new<cr>", desc = "Nueva nota" },
+        {
+          "<leader>oi",
+          function()
+            local inbox_dir = vim.fn.isdirectory(vim.fs.joinpath(wiki_dir, "00-inbox")) == 1 and "00-inbox"
+              or (vim.fn.isdirectory(vim.fs.joinpath(wiki_dir, "inbox")) == 1 and "inbox" or "00-inbox")
+            vim.ui.input({ prompt = "Nueva nota en " .. inbox_dir .. ": " }, function(input)
+              if not input then
+                return
+              end
+              local Note = require("obsidian.note")
+              local id = input ~= "" and input or nil
+              local note = Note.create({ id = id, dir = inbox_dir, template = Obsidian.opts.note.template })
+              note:write()
+              note:open({ sync = true })
+            end)
+          end,
+          desc = "Nueva nota en inbox",
+        },
         { "<leader>od", "<cmd>Obsidian today<cr>", desc = "Nota de hoy" },
         { "<leader>ob", "<cmd>Obsidian backlinks<cr>", desc = "Ver backlinks" },
         { "<leader>ol", "<cmd>Obsidian links<cr>", desc = "Ver enlaces de esta nota" },
