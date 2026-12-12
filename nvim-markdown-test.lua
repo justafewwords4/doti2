@@ -95,6 +95,17 @@ vim.opt.undofile = true
 vim.opt.updatetime = 250
 vim.opt.scrolloff = 6
 
+-- Atajos generales en modo normal
+vim.keymap.set("n", "sv", "<C-w>v", { desc = "Abrir panel vertical" })
+vim.keymap.set("n", "so", "<C-w>s", { desc = "Abrir panel horizontal" })
+vim.keymap.set("n", "ss", "<cmd>w<cr>", { desc = "Guardar archivo" })
+vim.keymap.set("n", "sl", "<C-w>l", { desc = "Ir al panel derecho" })
+vim.keymap.set("n", "sh", "<C-w>h", { desc = "Ir al panel izquierdo" })
+vim.keymap.set("n", "sj", "<C-w>j", { desc = "Ir al panel inferior" })
+vim.keymap.set("n", "sk", "<C-w>k", { desc = "Ir al panel superior" })
+vim.keymap.set("n", "sd", "<cmd>bdelete<cr>", { desc = "Borrar buffer actual" })
+vim.keymap.set("n", "<leader>qq", "<cmd>qa<cr>", { desc = "Salir de Neovim" })
+
 -- Ajustes específicos para lectura y escritura cómoda en Markdown
 vim.api.nvim_create_autocmd("FileType", {
   pattern = { "markdown" },
@@ -180,6 +191,8 @@ require("lazy").setup({
           { "<leader>o", group = "Wiki / Obsidian" },
           { "<leader>m", group = "Markdown" },
           { "<leader>f", group = "Buscar" },
+          { "<leader>q", group = "Salir" },
+          { "s", group = "Paneles / Archivo" },
         },
       },
     },
@@ -263,12 +276,14 @@ require("lazy").setup({
         picker = { enabled = true },
         explorer = { enabled = true },
         zen = { enabled = true },
+        terminal = { enabled = true },
       },
       keys = {
         { "<leader>e", function() Snacks.explorer({ cwd = wiki_dir }) end, desc = "Explorador del Wiki" },
         { "<leader>ff", function() Snacks.picker.files({ cwd = wiki_dir }) end, desc = "Buscar archivos en el Wiki" },
         { "<leader>fg", function() Snacks.picker.grep({ cwd = wiki_dir }) end, desc = "Buscar texto (grep) en el Wiki" },
         { "<leader>z", function() Snacks.zen() end, desc = "Modo Zen (lectura/escritura)" },
+        { "<c-t>", function() Snacks.terminal.toggle() end, mode = { "n", "t" }, desc = "Abrir/cerrar terminal" },
       },
     },
 

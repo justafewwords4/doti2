@@ -35,11 +35,11 @@ focus_pane_right = "ctrl+shift+l"
 [[keys.command]]
 key = "alt+shift+j"
 type = "shell"
-command = "/home/felipe/.config/herdr/scripts/move-workspace.py down"
+command = "$HOME/.config/herdr/scripts/move-workspace.py down"
 description = "Move workspace down"
 
 [[keys.command]]
 key = "alt+shift+k"
 type = "shell"
-command = "/home/felipe/.config/herdr/scripts/move-workspace.py up"
+command = "$HOME/.config/herdr/scripts/move-workspace.py up"
 description = "Move workspace up"
