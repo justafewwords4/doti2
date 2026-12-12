@@ -211,6 +211,7 @@ require("lazy").setup({
       opts = {
         image = {
           enabled = true,
+          img_dirs = { "00-assets", "assets", "img", "images" },
           doc = {
             inline = true, -- Renderiza imágenes inline en Markdown (Kitty/Ghostty/WezTerm)
             float = true, -- Vista flotante al pasar el cursor si no cabe inline
