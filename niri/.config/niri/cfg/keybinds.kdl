@@ -134,7 +134,7 @@ binds {
     Mod+TAB                      { focus-workspace-previous; }
 
     // ─── Layout Controls ───
-    Mod+CTRL+F                   { expand-column-to-available-width; }
+    Mod+ALT+E                   { expand-column-to-available-width; }
     Mod+C                        { center-column; }
     Mod+CTRL+C                   { center-visible-columns; }
     Mod+ALT+H                    { set-column-width "-10%"; }
