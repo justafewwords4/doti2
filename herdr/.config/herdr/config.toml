@@ -1,0 +1,45 @@
+onboarding = false
+
+[theme]
+name = "dracula"
+auto_switch = false
+
+[ui.sound]
+# Desactivado en el core para evitar doble sonido; el plugin local "always-done-sound"
+# reproduce el sonido siempre que un agente termina (tenga foco o no).
+enabled = false
+
+[keys]
+prefix = ["ctrl+b", "ctrl+space"]
+detach = ["prefix+q", "prefix+d"]
+
+# Navegación de pestañas
+previous_tab = "alt+h"
+next_tab = "alt+l"
+new_tab = "ctrl+shift+t"
+rename_tab = "ctrl+shift+n"
+move_tab_previous = "alt+shift+h"
+move_tab_next = "alt+shift+l"
+
+# Navegación de workspaces
+next_workspace = "alt+j"
+previous_workspace = "alt+k"
+
+# Navegación de paneles
+focus_pane_left = "ctrl+shift+h"
+focus_pane_down = "ctrl+shift+j"
+focus_pane_up = "ctrl+shift+k"
+focus_pane_right = "ctrl+shift+l"
+
+# Mover posición de workspace (via socket API)
+[[keys.command]]
+key = "alt+shift+j"
+type = "shell"
+command = "/home/felipe/.config/herdr/scripts/move-workspace.py down"
+description = "Move workspace down"
+
+[[keys.command]]
+key = "alt+shift+k"
+type = "shell"
+command = "/home/felipe/.config/herdr/scripts/move-workspace.py up"
+description = "Move workspace up"

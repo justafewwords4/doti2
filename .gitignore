@@ -16,3 +16,25 @@ recentf
 tramp
 ac-comphist*
 .DS_Store
+
+# Herdr
+**/.config/herdr/*.sock
+**/.config/herdr/*.log
+**/.config/herdr/*.log.*
+**/.config/herdr/*.pid
+**/.config/herdr/*.lock
+**/.config/herdr/*.tmp
+**/.config/herdr/*.db
+**/.config/herdr/*.db-*
+**/.config/herdr/session.json
+**/.config/herdr/session-history.json
+**/.config/herdr/state.json
+**/.config/herdr/session-backups/
+**/.config/herdr/session-snapshots/
+**/.config/herdr/sessions/
+**/.config/herdr/cache/
+**/.config/herdr/plugins/*
+!**/.config/herdr/plugins/config/
+**/.config/herdr/plugins/config/**/.env
+**/.config/herdr/plugins/config/**/.env.*
+**/.local/state/herdr/

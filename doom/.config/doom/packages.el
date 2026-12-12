@@ -60,3 +60,6 @@
 (package! evil-easymotion)
 (package! org-recur)
 (package! org-bullets)
+(package! denote)
+(package! org-ql)
+(package! rg)
