@@ -136,6 +136,7 @@ binds {
     // ─── Layout Controls ───
     Mod+ALT+E                    { expand-column-to-available-width; }
     Mod+ALT+P                    { expand-column-to-available-width; }
+    Mod+P                        { expand-column-to-available-width; }
     Mod+C                        { center-column; }
     Mod+CTRL+C                   { center-visible-columns; }
     Mod+ALT+H                    { set-column-width "-10%"; }
