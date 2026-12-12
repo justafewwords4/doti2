@@ -1,0 +1,16 @@
+#!/usr/bin/env sh
+set -eu
+
+export NVIM_APPNAME="nvim-wiki"
+export WIKI_DIR="${WIKI_DIR:-$HOME/zettelkasten}"
+
+if [ ! -d "$WIKI_DIR" ]; then
+  mkdir -p "$WIKI_DIR"
+fi
+
+if [ "$#" -eq 0 ]; then
+  cd "$WIKI_DIR"
+  exec nvim "$WIKI_DIR"
+else
+  exec nvim "$@"
+fi

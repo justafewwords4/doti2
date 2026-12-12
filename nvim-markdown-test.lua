@@ -274,7 +274,7 @@ require("lazy").setup({
           },
         },
         picker = { enabled = true },
-        explorer = { enabled = true },
+        explorer = { enabled = true, replace_netrw = false },
         zen = { enabled = true },
         terminal = { enabled = true },
       },
@@ -284,6 +284,17 @@ require("lazy").setup({
         { "<leader>fg", function() Snacks.picker.grep({ cwd = wiki_dir }) end, desc = "Buscar texto (grep) en el Wiki" },
         { "<leader>z", function() Snacks.zen() end, desc = "Modo Zen (lectura/escritura)" },
         { "<c-t>", function() Snacks.terminal.toggle() end, mode = { "n", "t" }, desc = "Abrir/cerrar terminal" },
+      },
+    },
+
+    -- Explorador de archivos como buffer editable (abrir con `-`)
+    {
+      "stevearc/oil.nvim",
+      lazy = false,
+      dependencies = { "echasnovski/mini.icons" },
+      opts = {},
+      keys = {
+        { "-", "<cmd>Oil<cr>", mode = "n", desc = "Abrir directorio padre (Oil)" },
       },
     },
 
@@ -379,6 +390,7 @@ require("lazy").setup({
         end,
       },
       keys = {
+        { "<leader><leader>", "<cmd>Obsidian quick_switch<cr>", desc = "Abrir / cambiar nota" },
         { "<leader>oo", "<cmd>Obsidian quick_switch<cr>", desc = "Abrir / cambiar nota" },
         { "<leader>os", "<cmd>Obsidian search<cr>", desc = "Buscar texto en notas" },
         { "<leader>on", "<cmd>Obsidian new<cr>", desc = "Nueva nota" },
