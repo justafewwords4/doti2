@@ -106,15 +106,53 @@ require("lazy").setup({
   change_detection = { enabled = false },
 
   spec = {
-    -- Esquema de color con buen soporte para encabezados y callouts Markdown
+    -- Esquema de color oscuro con buen contraste entre paneles, terminal y Markdown
     {
-      "folke/tokyonight.nvim",
+      "catppuccin/nvim",
+      name = "catppuccin",
       lazy = false,
       priority = 1000,
-      opts = { style = "night" },
+      opts = {
+        flavour = "mocha",
+        term_colors = true,
+        dim_inactive = {
+          enabled = true,
+          shade = "dark",
+          percentage = 0.25,
+        },
+        integrations = {
+          blink_cmp = true,
+          mini = { enabled = true },
+          render_markdown = true,
+          snacks = { enabled = true },
+          treesitter = true,
+          which_key = true,
+        },
+        custom_highlights = function(colors)
+          return {
+            -- Separadores visibles entre paneles verticales y horizontales
+            WinSeparator = { fg = colors.surface2, bold = true },
+            SnacksWinSeparator = { fg = colors.surface2, bold = true },
+
+            -- Barra de estado diferenciada entre panel activo e inactivo
+            StatusLine = { fg = colors.text, bg = colors.surface0 },
+            StatusLineNC = { fg = colors.overlay1, bg = colors.mantle },
+
+            -- Ventanas flotantes con borde nítido
+            NormalFloat = { fg = colors.text, bg = colors.mantle },
+            FloatBorder = { fg = colors.blue, bg = colors.mantle },
+
+            -- Terminal (<C-t>) sobre fondo más profundo (crust) y cabecera marcada
+            SnacksTerminalNormal = { fg = colors.text, bg = colors.crust },
+            SnacksTerminalNormalNC = { fg = colors.subtext0, bg = colors.crust },
+            SnacksTerminalWinBar = { fg = colors.blue, bg = colors.surface0, bold = true },
+            SnacksTerminalWinBarNC = { fg = colors.overlay1, bg = colors.mantle },
+          }
+        end,
+      },
       config = function(_, opts)
-        require("tokyonight").setup(opts)
-        vim.cmd.colorscheme("tokyonight")
+        require("catppuccin").setup(opts)
+        vim.cmd.colorscheme("catppuccin")
       end,
     },
 
@@ -222,7 +260,14 @@ require("lazy").setup({
         picker = { enabled = true },
         explorer = { enabled = true, replace_netrw = false },
         zen = { enabled = true },
-        terminal = { enabled = true },
+        terminal = {
+          enabled = true,
+          win = {
+            wo = {
+              winhighlight = "Normal:SnacksTerminalNormal,NormalNC:SnacksTerminalNormalNC,WinBar:SnacksTerminalWinBar,WinBarNC:SnacksTerminalWinBarNC,FloatTitle:SnacksTitle,FloatFooter:SnacksFooter,WinSeparator:SnacksWinSeparator",
+            },
+          },
+        },
         lazygit = { enabled = true },
       },
       keys = {

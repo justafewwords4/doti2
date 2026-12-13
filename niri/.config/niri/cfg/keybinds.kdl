@@ -157,6 +157,9 @@ binds {
     CTRL+Shift+2                 { screenshot-screen; }
     CTRL+Shift+3                 { screenshot-window; }
 
+    // ─── Dictado por voz (whisper.cpp) ───
+    Mod+D                        repeat=false hotkey-overlay-title="Dictado por voz (iniciar/detener)" { spawn-sh "$HOME/bin/dictado"; }
+
     // ─── Emergency Escape Key ───
     // Use this when a fullscreen app blocks your keybinds.
     // It disables any active keyboard shortcut inhibitor, restoring control.

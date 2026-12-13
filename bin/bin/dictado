@@ -1,0 +1,347 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# ============================================================================
+# dictado — Dictado por voz portable (CPU, Wayland/X11) con whisper.cpp
+# ============================================================================
+# Uso:
+#   dictado                   Alternar grabación / transcripción (toggle)
+#   dictado --download-model  Descargar modelo ggml-small-q5_1.bin (~190 MB)
+#   dictado --cancel          Cancelar grabación activa
+#   dictado --status          Mostrar estado: recording | transcribing | idle
+#   dictado --help            Mostrar ayuda
+# ============================================================================
+
+MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
+DEFAULT_MODEL="${XDG_DATA_HOME:-$HOME/.local/share}/whisper/ggml-small-q5_1.bin"
+MODEL_PATH="${DICTADO_MODEL:-$DEFAULT_MODEL}"
+LANG_CODE="${DICTADO_LANG:-es}"
+
+STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/dictado"
+PID_FILE="$STATE_DIR/pid"
+AUDIO_FILE="$STATE_DIR/audio.wav"
+OUT_PREFIX="$STATE_DIR/out"
+OUT_TXT="$OUT_PREFIX.txt"
+LOCK_DIR="$STATE_DIR/transcribing.lock"
+
+notify() {
+  local summary="$1"
+  local body="${2:-}"
+  local urgency="${3:-normal}"
+  if command -v notify-send >/dev/null 2>&1; then
+    notify-send -u "$urgency" -h string:x-canonical-private-synchronous:dictado "$summary" "$body" || true
+  fi
+}
+
+default_threads() {
+  if [[ -n "${DICTADO_THREADS:-}" ]]; then
+    echo "$DICTADO_THREADS"
+    return
+  fi
+  local cpus=4
+  if command -v nproc >/dev/null 2>&1; then
+    cpus="$(nproc)"
+  fi
+  if (( cpus > 8 )); then
+    cpus=8
+  fi
+  echo "$cpus"
+}
+
+find_whisper_bin() {
+  if [[ -n "${DICTADO_WHISPER_BIN:-}" ]] && command -v "$DICTADO_WHISPER_BIN" >/dev/null 2>&1; then
+    echo "$DICTADO_WHISPER_BIN"
+    return 0
+  fi
+  for candidate in whisper-cli whisper-cpp whisper; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+      echo "$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+
+copy_clipboard() {
+  local text="$1"
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy >/dev/null 2>&1; then
+    printf '%s' "$text" | wl-copy
+    return 0
+  fi
+  if [[ -n "${DISPLAY:-}" ]]; then
+    if command -v xclip >/dev/null 2>&1; then
+      printf '%s' "$text" | xclip -selection clipboard
+      return 0
+    elif command -v xsel >/dev/null 2>&1; then
+      printf '%s' "$text" | xsel --clipboard --input
+      return 0
+    fi
+  fi
+  return 1
+}
+
+type_text() {
+  local text="$1"
+  if [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+    if command -v wtype >/dev/null 2>&1; then
+      wtype -- "$text"
+      return 0
+    elif command -v dotool >/dev/null 2>&1; then
+      printf 'type %s\n' "$text" | dotool
+      return 0
+    elif command -v ydotool >/dev/null 2>&1; then
+      ydotool type -- "$text"
+      return 0
+    fi
+  fi
+  if [[ -n "${DISPLAY:-}" ]] && command -v xdotool >/dev/null 2>&1; then
+    xdotool type --clearmodifiers --delay 5 -- "$text"
+    return 0
+  fi
+  return 1
+}
+
+is_recording() {
+  [[ -f "$PID_FILE" ]] || return 1
+  local pid
+  pid="$(<"$PID_FILE")"
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null
+}
+
+print_help() {
+  cat <<'EOF'
+Uso: dictado [OPCIÓN]
+
+Opciones:
+  (sin argumentos)   Inicia la grabación o la detiene y transcribe (toggle)
+  --download-model   Descarga ggml-small-q5_1.bin en ~/.local/share/whisper/
+  --cancel           Cancela la grabación en curso y limpia archivos temporales
+  --status           Imprime el estado actual: recording, transcribing o idle
+  -h, --help         Muestra esta ayuda
+
+Variables de entorno:
+  DICTADO_MODEL           Ruta al modelo ggml (default: ~/.local/share/whisper/ggml-small-q5_1.bin)
+  DICTADO_LANG            Idioma para whisper.cpp (default: es)
+  DICTADO_THREADS         Hilos de CPU (default: nproc, máx. 8)
+  DICTADO_CLIPBOARD_ONLY  Si es 1, solo copia al portapapeles sin teclear
+  DICTADO_WHISPER_BIN     Binario de whisper.cpp (default: whisper-cli / whisper-cpp / whisper)
+EOF
+}
+
+cmd_download_model() {
+  local target_dir part_file
+  target_dir="$(dirname "$MODEL_PATH")"
+  part_file="${MODEL_PATH}.part"
+
+  mkdir -p "$target_dir"
+  if [[ -f "$MODEL_PATH" ]]; then
+    echo "El modelo ya existe en: $MODEL_PATH"
+    return 0
+  fi
+
+  echo "Descargando modelo a $MODEL_PATH ..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fL --progress-bar "$MODEL_URL" -o "$part_file"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -O "$part_file" "$MODEL_URL"
+  else
+    echo "Error: se requiere curl o wget para descargar el modelo." >&2
+    return 1
+  fi
+
+  mv -f "$part_file" "$MODEL_PATH"
+  echo "Modelo listo en: $MODEL_PATH"
+}
+
+cmd_status() {
+  if [[ -d "$LOCK_DIR" ]]; then
+    echo "transcribing"
+  elif is_recording; then
+    echo "recording"
+  else
+    echo "idle"
+  fi
+}
+
+stop_recorder() {
+  local pid="$1"
+  kill -INT "$pid" 2>/dev/null || true
+  for _ in {1..20}; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  kill -TERM "$pid" 2>/dev/null || true
+  for _ in {1..10}; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  kill -KILL "$pid" 2>/dev/null || true
+}
+
+cmd_cancel() {
+  mkdir -p "$STATE_DIR"
+  if is_recording; then
+    local pid
+    pid="$(<"$PID_FILE")"
+    stop_recorder "$pid"
+  fi
+  rm -f "$PID_FILE" "$AUDIO_FILE" "$OUT_TXT"
+  notify "Dictado cancelado" "Grabación descartada."
+}
+
+start_recording() {
+  local whisper_bin
+  if ! whisper_bin="$(find_whisper_bin)"; then
+    notify "Error en dictado" "No se encontró whisper-cli / whisper-cpp. Instala whisper-cpp primero." "critical"
+    exit 1
+  fi
+  if [[ ! -f "$MODEL_PATH" ]]; then
+    notify "Falta el modelo Whisper" "Ejecuta: dictado --download-model" "critical"
+    exit 1
+  fi
+
+  rm -f "$PID_FILE" "$AUDIO_FILE" "$OUT_TXT"
+
+  local rec_pid
+  if command -v pw-record >/dev/null 2>&1; then
+    nohup pw-record --rate=16000 --channels=1 --format=s16 "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
+    rec_pid=$!
+  elif command -v arecord >/dev/null 2>&1; then
+    nohup arecord -q -f S16_LE -r 16000 -c 1 -t wav "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
+    rec_pid=$!
+  else
+    notify "Error en dictado" "No se encontró pw-record ni arecord para grabar audio." "critical"
+    exit 1
+  fi
+
+  sleep 0.15
+  if ! kill -0 "$rec_pid" 2>/dev/null; then
+    notify "Error en dictado" "La grabadora de audio falló al iniciar." "critical"
+    exit 1
+  fi
+
+  printf '%s\n' "$rec_pid" >"$PID_FILE"
+  notify "🎙️ Dictado iniciado" "Habla ahora y vuelve a pulsar para transcribir."
+}
+
+stop_and_transcribe() {
+  local pid whisper_bin threads
+  pid="$(<"$PID_FILE")"
+  stop_recorder "$pid"
+  rm -f "$PID_FILE"
+
+  if [[ ! -s "$AUDIO_FILE" ]]; then
+    notify "Dictado vacío" "No se capturó audio."
+    return 0
+  fi
+
+  if ! whisper_bin="$(find_whisper_bin)"; then
+    notify "Error en dictado" "No se encontró whisper-cli / whisper-cpp." "critical"
+    return 1
+  fi
+
+  if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
+    return 0
+  fi
+  trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
+
+  notify "⏳ Transcribiendo..." "Procesando audio en $LANG_CODE."
+  threads="$(default_threads)"
+
+  "$whisper_bin" \
+    -m "$MODEL_PATH" \
+    -l "$LANG_CODE" \
+    -t "$threads" \
+    -nt \
+    -otxt \
+    -of "$OUT_PREFIX" \
+    "$AUDIO_FILE" >/dev/null 2>&1
+
+  if [[ ! -f "$OUT_TXT" ]]; then
+    notify "Error en dictado" "whisper.cpp no generó texto de salida." "critical"
+    return 1
+  fi
+
+  local raw_text clean_text
+  raw_text="$(<"$OUT_TXT")"
+  clean_text="$(printf '%s' "$raw_text" | tr '\r\n' '  ' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')"
+
+  case "$clean_text" in
+    ""|"[BLANK_AUDIO]"|"(Música)"|"[Música]"|"[Silencio]"|"(silencio)"|"[Music]"|"(Music)")
+      notify "Dictado vacío" "No se detectó voz reconocible."
+      return 0
+      ;;
+  esac
+
+  local copied=0 typed=0
+  if copy_clipboard "$clean_text"; then
+    copied=1
+  fi
+
+  if [[ "${DICTADO_CLIPBOARD_ONLY:-0}" != "1" ]]; then
+    if type_text "$clean_text"; then
+      typed=1
+    fi
+  fi
+
+  local preview="$clean_text"
+  if (( ${#preview} > 120 )); then
+    preview="${preview:0:117}..."
+  fi
+
+  if (( typed == 1 )); then
+    notify "✅ Dictado listo" "$preview"
+  elif (( copied == 1 )); then
+    notify "✅ Dictado copiado al portapapeles" "$preview (instala wtype/xdotool para autoescritura)"
+  else
+    notify "✅ Dictado listo" "$preview"
+  fi
+}
+
+main() {
+  mkdir -p "$STATE_DIR"
+
+  case "${1:-}" in
+    --download-model|download)
+      cmd_download_model
+      return
+      ;;
+    --cancel|cancel)
+      cmd_cancel
+      return
+      ;;
+    --status|status)
+      cmd_status
+      return
+      ;;
+    -h|--help)
+      print_help
+      return
+      ;;
+    "")
+      ;;
+    *)
+      echo "Opción desconocida: $1" >&2
+      print_help >&2
+      exit 2
+      ;;
+  esac
+
+  if [[ -d "$LOCK_DIR" ]]; then
+    notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
+    exit 0
+  fi
+
+  if is_recording; then
+    stop_and_transcribe
+  else
+    start_recording
+  fi
+}
+
+main "$@"
