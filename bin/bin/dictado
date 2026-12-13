@@ -12,13 +12,16 @@ set -euo pipefail
 #   dictado --help            Mostrar ayuda
 # ============================================================================
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q5_1.bin"
 DEFAULT_MODEL="${XDG_DATA_HOME:-$HOME/.local/share}/whisper/ggml-small-q5_1.bin"
 MODEL_PATH="${DICTADO_MODEL:-$DEFAULT_MODEL}"
 LANG_CODE="${DICTADO_LANG:-es}"
+DICTADO_OSD="${DICTADO_OSD:-1}"
 
 STATE_DIR="${XDG_RUNTIME_DIR:-/tmp}/dictado"
 PID_FILE="$STATE_DIR/pid"
+OSD_PID_FILE="$STATE_DIR/osd.pid"
 AUDIO_FILE="$STATE_DIR/audio.wav"
 OUT_PREFIX="$STATE_DIR/out"
 OUT_TXT="$OUT_PREFIX.txt"
@@ -125,6 +128,7 @@ Variables de entorno:
   DICTADO_THREADS         Hilos de CPU (default: nproc, máx. 8)
   DICTADO_CLIPBOARD_ONLY  Si es 1, solo copia al portapapeles sin teclear
   DICTADO_WHISPER_BIN     Binario de whisper.cpp (default: whisper-cli / whisper-cpp / whisper)
+  DICTADO_OSD             Si es 0, desactiva el ecualizador flotante (default: 1)
 EOF
 }
 
@@ -182,6 +186,27 @@ stop_recorder() {
   kill -KILL "$pid" 2>/dev/null || true
 }
 
+start_osd() {
+  [[ "$DICTADO_OSD" != "0" ]] || return 0
+  local osd_bin="$SCRIPT_DIR/dictado-osd"
+  if [[ -x "$osd_bin" ]] && command -v python3 >/dev/null 2>&1; then
+    stop_osd
+    nohup "$osd_bin" "$STATE_DIR" </dev/null >/dev/null 2>&1 &
+    printf '%s\n' "$!" >"$OSD_PID_FILE"
+  fi
+}
+
+stop_osd() {
+  if [[ -f "$OSD_PID_FILE" ]]; then
+    local osd_pid
+    osd_pid="$(<"$OSD_PID_FILE")"
+    if [[ -n "$osd_pid" ]] && kill -0 "$osd_pid" 2>/dev/null; then
+      kill "$osd_pid" 2>/dev/null || true
+    fi
+    rm -f "$OSD_PID_FILE"
+  fi
+}
+
 cmd_cancel() {
   mkdir -p "$STATE_DIR"
   if is_recording; then
@@ -190,6 +215,7 @@ cmd_cancel() {
     stop_recorder "$pid"
   fi
   rm -f "$PID_FILE" "$AUDIO_FILE" "$OUT_TXT"
+  stop_osd
   notify "Dictado cancelado" "Grabación descartada."
 }
 
@@ -208,7 +234,7 @@ start_recording() {
 
   local rec_pid
   if command -v pw-record >/dev/null 2>&1; then
-    nohup pw-record --rate=16000 --channels=1 --format=s16 "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
+    nohup pw-record --latency=30ms --rate=16000 --channels=1 --format=s16 "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
     rec_pid=$!
   elif command -v arecord >/dev/null 2>&1; then
     nohup arecord -q -f S16_LE -r 16000 -c 1 -t wav "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
@@ -225,6 +251,7 @@ start_recording() {
   fi
 
   printf '%s\n' "$rec_pid" >"$PID_FILE"
+  start_osd
   notify "🎙️ Dictado iniciado" "Habla ahora y vuelve a pulsar para transcribir."
 }
 
@@ -232,7 +259,14 @@ stop_and_transcribe() {
   local pid whisper_bin threads
   pid="$(<"$PID_FILE")"
   stop_recorder "$pid"
+
+  if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    rm -f "$PID_FILE"
+    notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
+    return 0
+  fi
   rm -f "$PID_FILE"
+  trap 'rm -f "$AUDIO_FILE" "$OUT_TXT"; rmdir "$LOCK_DIR" 2>/dev/null || true; stop_osd' EXIT
 
   if [[ ! -s "$AUDIO_FILE" ]]; then
     notify "Dictado vacío" "No se capturó audio."
@@ -243,12 +277,6 @@ stop_and_transcribe() {
     notify "Error en dictado" "No se encontró whisper-cli / whisper-cpp." "critical"
     return 1
   fi
-
-  if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
-    return 0
-  fi
-  trap 'rmdir "$LOCK_DIR" 2>/dev/null || true' EXIT
 
   notify "⏳ Transcribiendo..." "Procesando audio en $LANG_CODE."
   threads="$(default_threads)"

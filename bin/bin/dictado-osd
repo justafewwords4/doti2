@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""Flotante ligero con ecualizador de audio en vivo para dictado (GTK4 / GTK3)."""
+
+from __future__ import annotations
+
+import math
+import os
+import struct
+import sys
+import time
+
+import cairo
+import gi
+
+GTK_MAJOR = 4
+try:
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gdk", "4.0")
+except ValueError:
+    GTK_MAJOR = 3
+    gi.require_version("Gtk", "3.0")
+    gi.require_version("Gdk", "3.0")
+
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+
+APP_ID = "dev.dictado.osd"
+WIN_WIDTH = 276
+WIN_HEIGHT = 44
+NUM_BARS = 14
+SAMPLE_RATE = 16000
+ANALYSIS_SAMPLES = 160
+READ_TAIL_BYTES = 1024
+WAV_HEADER_BYTES = 44
+
+# 14 bandas espaciadas logarítmicamente en el rango de voz humana (140 Hz - 3600 Hz)
+BAND_FREQS = [
+    140.0,
+    179.0,
+    229.0,
+    292.0,
+    373.0,
+    477.0,
+    609.0,
+    778.0,
+    994.0,
+    1270.0,
+    1623.0,
+    2074.0,
+    2650.0,
+    3386.0,
+]
+
+
+def _build_goertzel_bank() -> tuple[list[float], list[float]]:
+    coeffs = []
+    window = []
+    n = ANALYSIS_SAMPLES
+    for i in range(n):
+        # Ventana Hann para evitar fugas espectrales
+        window.append(0.5 * (1.0 - math.cos(2.0 * math.pi * i / (n - 1))))
+    for freq in BAND_FREQS:
+        k = int(0.5 + (n * freq) / SAMPLE_RATE)
+        omega = (2.0 * math.pi * k) / n
+        coeffs.append(2.0 * math.cos(omega))
+    return coeffs, window
+
+
+GOERTZEL_COEFFS, HANN_WINDOW = _build_goertzel_bank()
+
+
+def rounded_rect_path(
+    cr: cairo.Context, x: float, y: float, w: float, h: float, r: float
+) -> None:
+    r = min(r, w / 2.0, h / 2.0)
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2.0, 0.0)
+    cr.arc(x + w - r, y + h - r, r, 0.0, math.pi / 2.0)
+    cr.arc(x + r, y + h - r, r, math.pi / 2.0, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
+    cr.close_path()
+
+
+class DictadoOSD:
+    def __init__(self, app: Gtk.Application, state_dir: str) -> None:
+        self.app = app
+        self.state_dir = state_dir
+        self.pid_file = os.path.join(state_dir, "pid")
+        self.audio_file = os.path.join(state_dir, "audio.wav")
+        self.lock_dir = os.path.join(state_dir, "transcribing.lock")
+
+        self.start_time = time.monotonic()
+        self.last_size = 0
+        self.last_audio_update = 0.0
+        self.mode = "recording"
+        self.bars = [0.08] * NUM_BARS
+        self.targets = [0.08] * NUM_BARS
+
+        self.win = Gtk.ApplicationWindow(application=app)
+        self.win.set_title("Dictado")
+        self.win.set_decorated(False)
+        self.win.set_resizable(False)
+
+        if GTK_MAJOR == 4:
+            self.win.set_default_size(WIN_WIDTH, WIN_HEIGHT)
+            self._apply_css_gtk4()
+        else:
+            self.win.set_default_size(WIN_WIDTH, WIN_HEIGHT)
+            self.win.set_app_paintable(True)
+            screen = self.win.get_screen()
+            visual = screen.get_rgba_visual()
+            if visual is not None:
+                self.win.set_visual(visual)
+            self.win.set_type_hint(Gdk.WindowTypeHint.NOTIFICATION)
+            self.win.set_accept_focus(False)
+            self.win.set_keep_above(True)
+            self.win.stick()
+            self._position_gtk3()
+
+        self.area = Gtk.DrawingArea()
+        if GTK_MAJOR == 4:
+            self.area.set_content_width(WIN_WIDTH)
+            self.area.set_content_height(WIN_HEIGHT)
+            self.area.set_draw_func(self._on_draw_gtk4)
+            self.win.set_child(self.area)
+        else:
+            self.area.set_size_request(WIN_WIDTH, WIN_HEIGHT)
+            self.area.connect("draw", self._on_draw_gtk3)
+            self.win.add(self.area)
+
+        GLib.timeout_add(33, self._on_tick)
+
+    def _apply_css_gtk4(self) -> None:
+        provider = Gtk.CssProvider()
+        css = (
+            "window { background-color: transparent; box-shadow: none; }"
+            "drawingarea { background-color: transparent; }"
+        )
+        if hasattr(provider, "load_from_string"):
+            provider.load_from_string(css)
+        else:
+            provider.load_from_data(css.encode("utf-8"))
+        display = Gdk.Display.get_default()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+            )
+
+    def _position_gtk3(self) -> None:
+        display = Gdk.Display.get_default()
+        if display is None:
+            return
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        if monitor is None:
+            return
+        geom = monitor.get_geometry()
+        x = geom.x + (geom.width - WIN_WIDTH) // 2
+        y = geom.y + geom.height - WIN_HEIGHT - 28
+        self.win.move(x, y)
+
+    def present(self) -> None:
+        if GTK_MAJOR == 4:
+            self.win.present()
+        else:
+            self.win.show_all()
+
+    def _is_recording_alive(self) -> bool:
+        try:
+            with open(self.pid_file, "r", encoding="utf-8") as fh:
+                pid_str = fh.read().strip()
+            if not pid_str:
+                return False
+            os.kill(int(pid_str), 0)
+            return True
+        except (OSError, ValueError):
+            return False
+
+    def _sample_audio_bands(self, now: float) -> None:
+        try:
+            size = os.path.getsize(self.audio_file)
+        except OSError:
+            size = 0
+
+        if size <= WAV_HEADER_BYTES:
+            return
+
+        if size != self.last_size:
+            self.last_size = size
+            self.last_audio_update = now
+            pcm_bytes = size - WAV_HEADER_BYTES
+            to_read = min(READ_TAIL_BYTES, pcm_bytes)
+            to_read -= to_read % 2
+            if to_read < ANALYSIS_SAMPLES * 2:
+                return
+            offset = size - to_read
+            try:
+                with open(self.audio_file, "rb") as fh:
+                    fh.seek(offset)
+                    raw = fh.read(to_read)
+            except OSError:
+                return
+
+            count = len(raw) // 2
+            if count < ANALYSIS_SAMPLES:
+                return
+            samples = struct.unpack(f"<{count}h", raw[: count * 2])
+            tail = samples[-ANALYSIS_SAMPLES:]
+
+            # Normalizar muestras y calcular RMS
+            norm = [s / 32768.0 for s in tail]
+            rms = math.sqrt(sum(x * x for x in norm) / ANALYSIS_SAMPLES)
+            windowed = [x * w for x, w in zip(norm, HANN_WINDOW)]
+
+            # Ganancia adaptativa suave para voz normal
+            gain = min(1.0, rms * 11.0)
+            new_targets = []
+            for idx, coeff in enumerate(GOERTZEL_COEFFS):
+                s_prev = 0.0
+                s_prev2 = 0.0
+                for sample in windowed:
+                    s_curr = sample + coeff * s_prev - s_prev2
+                    s_prev2 = s_prev
+                    s_prev = s_curr
+                power = s_prev2 * s_prev2 + s_prev * s_prev - coeff * s_prev * s_prev2
+                mag = math.sqrt(max(0.0, power)) / (ANALYSIS_SAMPLES * 0.5)
+                # Realzar agudos ligeramente para que la voz se distribuya entre todas las barras
+                tilt = 1.0 + idx * 0.09
+                level = min(1.0, (mag * 18.0 * tilt + gain * 0.28))
+                new_targets.append(max(0.08, level))
+            self.targets = new_targets
+        elif now - self.last_audio_update > 0.25:
+            # Decaimiento suave entre bloques de captura
+            for i in range(NUM_BARS):
+                self.targets[i] = max(0.07, self.targets[i] * 0.82)
+
+    def _on_tick(self) -> bool:
+        now = time.monotonic()
+        if self._is_recording_alive():
+            self.mode = "recording"
+            self._sample_audio_bands(now)
+            for i in range(NUM_BARS):
+                breath = 0.06 + 0.03 * math.sin(now * 4.5 + i * 0.55)
+                target = max(breath, self.targets[i])
+                rate = 0.45 if target > self.bars[i] else 0.22
+                self.bars[i] += (target - self.bars[i]) * rate
+        elif os.path.isdir(self.lock_dir):
+            self.mode = "transcribing"
+            for i in range(NUM_BARS):
+                wave = 0.22 + 0.52 * (0.5 + 0.5 * math.sin(now * 7.5 - i * 0.55))
+                self.bars[i] += (wave - self.bars[i]) * 0.35
+        else:
+            # Periodo de gracia breve al arrancar antes de que dictado escriba el pid
+            if now - self.start_time > 0.6:
+                self.app.quit()
+                return False
+
+        self.area.queue_draw()
+        return True
+
+    def _on_draw_gtk4(
+        self, _area: Gtk.DrawingArea, cr: cairo.Context, width: int, height: int
+    ) -> None:
+        self._draw(cr, width, height)
+
+    def _on_draw_gtk3(self, widget: Gtk.Widget, cr: cairo.Context) -> bool:
+        self._draw(cr, widget.get_allocated_width(), widget.get_allocated_height())
+        return False
+
+    def _draw(self, cr: cairo.Context, width: int, height: int) -> None:
+        now = time.monotonic()
+        is_rec = self.mode == "recording"
+
+        # Limpiar fondo transparente
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0.0, 0.0, 0.0, 0.0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+
+        # Cápsula Catppuccin Mocha Mantle (#181825) con borde sutil
+        rounded_rect_path(cr, 0.5, 0.5, width - 1.0, height - 1.0, 18.0)
+        cr.set_source_rgba(0.094, 0.094, 0.145, 0.94)
+        cr.fill_preserve()
+
+        if is_rec:
+            cr.set_source_rgba(0.953, 0.545, 0.659, 0.45)  # #f38ba8
+        else:
+            cr.set_source_rgba(0.537, 0.706, 0.980, 0.45)  # #89b4fa
+        cr.set_line_width(1.0)
+        cr.stroke()
+
+        # Punto indicador pulsante
+        pulse = 0.55 + 0.45 * math.sin(now * (5.5 if is_rec else 7.5))
+        dot_x = 18.0
+        dot_y = height / 2.0
+        if is_rec:
+            cr.set_source_rgba(0.953, 0.545, 0.659, 0.25 * pulse)
+            cr.arc(dot_x, dot_y, 7.5, 0.0, 2.0 * math.pi)
+            cr.fill()
+            cr.set_source_rgba(0.953, 0.545, 0.659, 0.75 + 0.25 * pulse)
+        else:
+            cr.set_source_rgba(0.537, 0.706, 0.980, 0.25 * pulse)
+            cr.arc(dot_x, dot_y, 7.5, 0.0, 2.0 * math.pi)
+            cr.fill()
+            cr.set_source_rgba(0.537, 0.706, 0.980, 0.75 + 0.25 * pulse)
+        cr.arc(dot_x, dot_y, 4.2, 0.0, 2.0 * math.pi)
+        cr.fill()
+
+        # Etiqueta de estado (#cdd6f4)
+        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(12.5)
+        cr.set_source_rgba(0.804, 0.839, 0.957, 0.96)
+        label = "Dictando" if is_rec else "Procesando"
+        ext = cr.text_extents(label)
+        cr.move_to(31.0, (height - ext.height) / 2.0 - ext.y_bearing)
+        cr.show_text(label)
+
+        # Ecualizador de 14 barras centradas verticalmente
+        bar_w = 4.0
+        bar_gap = 5.0
+        max_h = 24.0
+        min_h = 4.0
+        eq_width = NUM_BARS * bar_w + (NUM_BARS - 1) * bar_gap
+        start_x = width - eq_width - 16.0
+        center_y = height / 2.0
+
+        for i, level in enumerate(self.bars):
+            bh = min_h + level * (max_h - min_h)
+            bx = start_x + i * (bar_w + bar_gap)
+            by = center_y - bh / 2.0
+            t = i / max(1, NUM_BARS - 1)
+
+            if is_rec:
+                # Gradiente Catppuccin: Red (#f38ba8) -> Peach (#fab387) -> Mauve (#cba6f7)
+                if t < 0.5:
+                    u = t * 2.0
+                    r = 0.953 + (0.980 - 0.953) * u
+                    g = 0.545 + (0.702 - 0.545) * u
+                    b = 0.659 + (0.529 - 0.659) * u
+                else:
+                    u = (t - 0.5) * 2.0
+                    r = 0.980 + (0.796 - 0.980) * u
+                    g = 0.702 + (0.651 - 0.702) * u
+                    b = 0.529 + (0.969 - 0.529) * u
+                alpha = 0.65 + 0.35 * level
+            else:
+                # Gradiente Blue (#89b4fa) -> Lavender (#b4befe)
+                r = 0.537 + (0.706 - 0.537) * t
+                g = 0.706 + (0.745 - 0.706) * t
+                b = 0.980 + (0.996 - 0.980) * t
+                alpha = 0.55 + 0.45 * level
+
+            cr.set_source_rgba(r, g, b, alpha)
+            rounded_rect_path(cr, bx, by, bar_w, bh, 2.0)
+            cr.fill()
+
+
+def main() -> int:
+    state_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
+        os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "dictado"
+    )
+    app = Gtk.Application(
+        application_id=APP_ID, flags=Gio.ApplicationFlags.NON_UNIQUE
+    )
+    holder: dict[str, DictadoOSD] = {}
+
+    def on_activate(gtk_app: Gtk.Application) -> None:
+        osd = holder.get("osd")
+        if osd is None:
+            osd = DictadoOSD(gtk_app, state_dir)
+            holder["osd"] = osd
+        osd.present()
+
+    app.connect("activate", on_activate)
+    return app.run(None)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

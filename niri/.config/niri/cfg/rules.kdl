@@ -49,3 +49,15 @@
           // blur false
         }
     }
+
+    // Ecualizador flotante de dictado por voz (no roba foco)
+    window-rule {
+        match app-id="dev.dictado.osd"
+        open-floating true
+        open-focused false
+        default-floating-position x=0 y=28 relative-to="bottom"
+        geometry-corner-radius 18
+        clip-to-geometry true
+        focus-ring { off; }
+        border { off; }
+    }
