@@ -146,6 +146,8 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.opt_local.breakindent = true
     vim.opt_local.conceallevel = 2
     vim.opt_local.spelllang = { "es", "en" }
+    vim.opt_local.textwidth = 80
+    vim.opt_local.formatoptions:remove("t") -- Solo ajusta a 80 columnas al usar gq/gw
 
     -- Moverse por líneas visuales cuando hay wrap
     vim.keymap.set({ "n", "x" }, "j", "v:count == 0 ? 'gj' : 'j'", { buffer = ev.buf, expr = true, silent = true })
@@ -191,6 +193,290 @@ vim.api.nvim_create_autocmd("FileType", {
     end, { buffer = ev.buf, desc = "Alternar auto-mayúsculas" })
   end,
 })
+
+-- Sugerir e insertar enlaces relacionados en la sección "## Enlaces relacionados"
+local function normalize_link_target(target, base_rel_dir)
+  if not target or target == "" then
+    return nil
+  end
+  local clean = vim.trim(target):gsub("%.md$", "")
+  if vim.startswith(clean, "./") then
+    local sub = clean:sub(3)
+    clean = (base_rel_dir and base_rel_dir ~= "" and base_rel_dir ~= ".") and (base_rel_dir .. "/" .. sub) or sub
+  end
+  return vim.fs.normalize(clean):lower()
+end
+
+local function insert_related_links()
+  local bufnr = vim.api.nvim_get_current_buf()
+  local api = require("obsidian.api")
+  local cache = require("obsidian.cache")
+  local fs_util = require("obsidian.util.fs")
+  local Note = require("obsidian.note")
+  local picker = require("obsidian.picker")
+
+  local line_count = vim.api.nvim_buf_line_count(bufnr)
+  local note = api.current_note(bufnr, { max_lines = line_count })
+  if not note or not note.path then
+    vim.notify("No estás dentro de una nota del wiki", vim.log.levels.WARN)
+    return
+  end
+
+  if not cache.is_enabled() then
+    vim.notify("El caché de obsidian.nvim está desactivado", vim.log.levels.WARN)
+    return
+  end
+
+  cache.when_ready(vim.schedule_wrap(function()
+    if not vim.api.nvim_buf_is_valid(bufnr) then
+      return
+    end
+
+    local uv = vim.uv or vim.loop
+    local cur_path = vim.fs.normalize(uv.fs_realpath(tostring(note.path)) or tostring(note.path))
+    local cur_dir = vim.fs.dirname(cur_path)
+    local cur_rel_obj = note.path:vault_relative_path()
+    local cur_rel = vim.fs.normalize(tostring(cur_rel_obj or note.path.name))
+    local cur_rel_no_ext = cur_rel:gsub("%.md$", "")
+    local cur_rel_dir = vim.fs.dirname(cur_rel_no_ext)
+    if cur_rel_dir == "." then
+      cur_rel_dir = ""
+    end
+    local cur_stem = note.path.stem
+    local cur_id = tostring(note.id)
+
+    local rows = cache.notes.all()
+
+    -- Tags de la nota actual (combinando buffer actual y caché)
+    local cur_tags = {}
+    for _, t in ipairs(note.tags or {}) do
+      local norm = tostring(t):lower():gsub("^#", "")
+      if norm ~= "" then
+        cur_tags[norm] = true
+      end
+    end
+    local cur_row = rows[cur_path] or rows[tostring(note.path)]
+    if cur_row and cur_row.tags then
+      for _, t in ipairs(cur_row.tags) do
+        local norm = tostring(t):lower():gsub("^#", "")
+        if norm ~= "" then
+          cur_tags[norm] = true
+        end
+      end
+    end
+
+    -- Enlaces ya presentes en el buffer actual para no sugerir duplicados
+    local buf_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+    local existing_links = {}
+    for _, line in ipairs(buf_lines) do
+      for target in line:gmatch("%[%[([^%]|#]+)") do
+        local norm = normalize_link_target(target, cur_rel_dir)
+        if norm then
+          existing_links[norm] = true
+        end
+      end
+      for target in line:gmatch("%[[^%]]*%]%(([^)#]+)%)") do
+        local norm = normalize_link_target(target, cur_rel_dir)
+        if norm then
+          existing_links[norm] = true
+        end
+      end
+    end
+
+    local dir = api.resolve_workspace_dir(cur_path)
+    local workspace = api.find_workspace(dir)
+    local templates_dir = api.templates_dir(workspace)
+    local templates_str = templates_dir and vim.fs.normalize(tostring(templates_dir)) or nil
+
+    -- Primera pasada: contar stems para detectar nombres repetidos (ej. _index)
+    local stem_counts = {}
+    for path in pairs(rows) do
+      local norm_path = vim.fs.normalize(path)
+      if not templates_str or not fs_util.is_subpath(norm_path, templates_str) then
+        local stem = vim.fn.fnamemodify(norm_path, ":t:r")
+        stem_counts[stem] = (stem_counts[stem] or 0) + 1
+      end
+    end
+
+    -- Segunda pasada: puntuar notas candidatas
+    local candidates = {}
+    for path, row in pairs(rows) do
+      local cand_path = vim.fs.normalize(uv.fs_realpath(path) or path)
+      if cand_path ~= cur_path and (not templates_str or not fs_util.is_subpath(cand_path, templates_str)) then
+        local ok, cand = pcall(Note.from_cache, path, row)
+        if ok and cand and cand.path then
+          local cand_rel_obj = cand.path:vault_relative_path()
+          local cand_rel = vim.fs.normalize(tostring(cand_rel_obj or cand.path.name))
+          local cand_rel_no_ext = cand_rel:gsub("%.md$", "")
+          local cand_stem = cand.path.stem
+          local unique_stem = (stem_counts[cand_stem] or 0) <= 1
+
+          local already_linked = existing_links[cand_rel_no_ext:lower()]
+            or existing_links[cand_rel:lower()]
+            or (unique_stem and (existing_links[cand_stem:lower()] or existing_links[tostring(cand.id):lower()]))
+
+          if not already_linked then
+            local score = 0
+            local reasons = {}
+
+            -- 1. Tags compartidos (+3 cada uno)
+            local shared_tags = {}
+            local seen_tag = {}
+            for _, t in ipairs(row.tags or cand.tags or {}) do
+              local norm = tostring(t):lower():gsub("^#", "")
+              if cur_tags[norm] and not seen_tag[norm] then
+                seen_tag[norm] = true
+                shared_tags[#shared_tags + 1] = norm
+              end
+            end
+            if #shared_tags > 0 then
+              score = score + (3 * #shared_tags)
+              table.sort(shared_tags)
+              reasons[#reasons + 1] = "tags: " .. table.concat(shared_tags, ", ")
+            end
+
+            -- 2. Cercanía en carpetas (+2 misma carpeta, +1 padre/hijo)
+            local cand_dir = vim.fs.dirname(cand_path)
+            if cand_dir == cur_dir then
+              score = score + 2
+              reasons[#reasons + 1] = "misma carpeta"
+            elseif cand_dir == vim.fs.dirname(cur_dir) or vim.fs.dirname(cand_dir) == cur_dir then
+              score = score + 1
+              reasons[#reasons + 1] = "carpeta relacionada"
+            end
+
+            -- 3. Backlink entrante (+2 si la otra nota ya enlaza a la actual)
+            local cand_rel_dir = vim.fs.dirname(cand_rel_no_ext)
+            if cand_rel_dir == "." then
+              cand_rel_dir = ""
+            end
+            local cur_unique_stem = (stem_counts[cur_stem] or 0) <= 1
+            for _, lnk in ipairs(row.links_out or {}) do
+              local t = normalize_link_target(lnk.target, cand_rel_dir)
+              if
+                t
+                and (
+                  t == cur_rel_no_ext:lower()
+                  or t == cur_rel:lower()
+                  or (cur_unique_stem and (t == cur_stem:lower() or t == cur_id:lower()))
+                )
+              then
+                score = score + 2
+                reasons[#reasons + 1] = "backlink"
+                break
+              end
+            end
+
+            if score > 0 then
+              local link_text = unique_stem and cand:format_link() or cand:format_link({ format = "absolute" })
+              candidates[#candidates + 1] = {
+                path = cand_path,
+                rel = cand_rel_no_ext,
+                link = link_text,
+                score = score,
+                display = string.format("[★%d] %s (%s)", score, cand_rel_no_ext, table.concat(reasons, " · ")),
+              }
+            end
+          end
+        end
+      end
+    end
+
+    if #candidates == 0 then
+      vim.notify("No hay enlaces relacionados nuevos para sugerir", vim.log.levels.INFO)
+      return
+    end
+
+    table.sort(candidates, function(a, b)
+      if a.score ~= b.score then
+        return a.score > b.score
+      end
+      return a.rel < b.rel
+    end)
+
+    picker.select(candidates, {
+      prompt = "Enlaces relacionados (Tab: varios, Enter: insertar)",
+      allow_multiple = true,
+      format_item = function(c)
+        return c.display
+      end,
+      preview_item = function(c)
+        return picker.preview_path(c.path)
+      end,
+    }, function(choices)
+      if not choices or #choices == 0 or not vim.api.nvim_buf_is_valid(bufnr) then
+        return
+      end
+
+      local current_lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+      local existing_lines = {}
+      for _, l in ipairs(current_lines) do
+        existing_lines[vim.trim(l)] = true
+      end
+
+      local to_insert = {}
+      local seen_choice = {}
+      for _, c in ipairs(choices) do
+        local bullet = "- " .. c.link
+        if not existing_lines[bullet] and not seen_choice[bullet] then
+          seen_choice[bullet] = true
+          to_insert[#to_insert + 1] = bullet
+        end
+      end
+
+      if #to_insert == 0 then
+        return
+      end
+
+      local heading_idx
+      for idx, l in ipairs(current_lines) do
+        if l:match("^##%s+Enlaces relacionados%s*$") then
+          heading_idx = idx
+          break
+        end
+      end
+
+      if heading_idx then
+        local section_end = #current_lines
+        for idx = heading_idx + 1, #current_lines do
+          if current_lines[idx]:match("^##?%s+") then
+            section_end = idx - 1
+            break
+          end
+        end
+
+        local insert_at = section_end
+        while insert_at > heading_idx and current_lines[insert_at]:match("^%s*$") do
+          insert_at = insert_at - 1
+        end
+
+        if insert_at == heading_idx then
+          if heading_idx < #current_lines and current_lines[heading_idx + 1]:match("^%s*$") then
+            vim.api.nvim_buf_set_lines(bufnr, heading_idx + 1, heading_idx + 1, false, to_insert)
+          else
+            local block = { "" }
+            vim.list_extend(block, to_insert)
+            vim.api.nvim_buf_set_lines(bufnr, heading_idx, heading_idx, false, block)
+          end
+        else
+          vim.api.nvim_buf_set_lines(bufnr, insert_at, insert_at, false, to_insert)
+        end
+      else
+        local last_nonempty = #current_lines
+        while last_nonempty > 0 and current_lines[last_nonempty]:match("^%s*$") do
+          last_nonempty = last_nonempty - 1
+        end
+
+        local block = last_nonempty > 0 and { "", "## Enlaces relacionados", "" }
+          or { "## Enlaces relacionados", "" }
+        vim.list_extend(block, to_insert)
+        vim.api.nvim_buf_set_lines(bufnr, last_nonempty, #current_lines, false, block)
+      end
+
+      vim.notify("Insertados " .. #to_insert .. " enlace(s) relacionado(s)")
+    end)
+  end))
+end
 
 -- 3. Bootstrap de lazy.nvim en stdpath("data") de nvim-wiki ------------------
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
@@ -504,6 +790,10 @@ require("lazy").setup({
           min_chars = 2,
         },
 
+        cache = {
+          enabled = true,
+        },
+
         daily_notes = {
           folder = "00-diario",
           date_format = "%Y-%m-%d",
@@ -557,6 +847,25 @@ require("lazy").setup({
         { "<leader>oc", "<cmd>Obsidian toc<cr>", desc = "Tabla de contenidos" },
         { "<leader>or", "<cmd>Obsidian rename<cr>", desc = "Renombrar nota (actualiza enlaces)" },
         { "<leader>of", "<cmd>Obsidian follow_link<cr>", desc = "Seguir enlace bajo el cursor" },
+        {
+          "<leader>oL",
+          function()
+            require("obsidian.actions").link_suggestions()
+          end,
+          desc = "Sugerir enlaces salientes (menciones)",
+        },
+        {
+          "<leader>oB",
+          function()
+            require("obsidian.actions").backlink_suggestions()
+          end,
+          desc = "Sugerir backlinks entrantes (menciones)",
+        },
+        {
+          "<leader>oR",
+          insert_related_links,
+          desc = "Sugerir e insertar enlaces relacionados",
+        },
       },
     },
   },
