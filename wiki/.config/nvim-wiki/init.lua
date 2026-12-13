@@ -53,6 +53,87 @@ vim.keymap.set("n", "<leader>h", function()
   vim.notify("No se encontró inicio.md, Inicio.md ni index.md en " .. wiki_dir, vim.log.levels.WARN)
 end, { desc = "Ir al inicio del Wiki" })
 
+-- Auto-capitalización inteligente en Markdown (inicio de línea, tras . ? !, ¿ ¡ y listas)
+local function in_frontmatter(bufnr, row)
+  if vim.api.nvim_buf_get_lines(bufnr, 0, 1, false)[1] ~= "---" then
+    return false
+  end
+  if row == 1 then
+    return true
+  end
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 1, row, false)
+  for i = 1, #lines - 1 do
+    if lines[i]:match("^%-%-%-%s*$") or lines[i]:match("^%.%.%.%s*$") then
+      return false
+    end
+  end
+  return true
+end
+
+local function in_fenced_code_block(bufnr, row)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, row - 1, false)
+  local fence_char, fence_len = nil, 0
+  for _, l in ipairs(lines) do
+    local marker = l:match("^%s*(```+)") or l:match("^%s*(~~~+)")
+    if marker then
+      local ch = marker:sub(1, 1)
+      if not fence_char then
+        fence_char, fence_len = ch, #marker
+      elseif ch == fence_char and #marker >= fence_len and l:match("^%s*" .. ch .. "+%s*$") then
+        fence_char, fence_len = nil, 0
+      end
+    end
+  end
+  return fence_char ~= nil
+end
+
+local function should_auto_capitalize(bufnr, row, col)
+  if in_frontmatter(bufnr, row) or in_fenced_code_block(bufnr, row) then
+    return false
+  end
+
+  local line = vim.api.nvim_buf_get_lines(bufnr, row - 1, row, false)[1] or ""
+  local before = line:sub(1, col)
+
+  -- No capitalizar dentro de código inline (`...`)
+  local _, backticks = before:gsub("`", "")
+  if backticks % 2 == 1 then
+    return false
+  end
+
+  -- Quitar signos de apertura en español (¿ / ¡) justo antes del cursor
+  local ctx = before:gsub("¿$", ""):gsub("¡$", "")
+
+  -- Quitar prefijo de cita (> ) si existe para soportar citas y listas dentro de citas
+  local trimmed = ctx:gsub("^%s*>+%s+", "")
+
+  -- 1. Inicio de línea (vacía o solo indentación, o inicio de cita)
+  if trimmed:match("^%s*$") then
+    return true
+  end
+
+  -- 2. Encabezados Markdown (# Título)
+  if trimmed:match("^%s*#+%s+$") then
+    return true
+  end
+
+  -- 3. Listas (- , * , + , checkboxes - [ ] , y listas numeradas 1. / 1) )
+  if
+    trimmed:match("^%s*[-*+]%s+$")
+    or trimmed:match("^%s*[-*+]%s+%[.%]%s+$")
+    or trimmed:match("^%s*%d+[.)]%s+$")
+  then
+    return true
+  end
+
+  -- 4. Después de punto, signo de interrogación o exclamación seguido de espacio
+  if ctx:match('[%.?!]["\')%]]?%s+$') then
+    return true
+  end
+
+  return false
+end
+
 -- Ajustes específicos para lectura y escritura cómoda en Markdown
 vim.api.nvim_create_autocmd("FileType", {
   pattern = { "markdown" },
@@ -75,6 +156,39 @@ vim.api.nvim_create_autocmd("FileType", {
       vim.opt_local.spell = not vim.opt_local.spell:get()
       vim.notify("Ortografía: " .. (vim.opt_local.spell:get() and "ON (es, en)" or "OFF"))
     end, { buffer = ev.buf, desc = "Alternar ortografía (es/en)" })
+
+    -- Auto-capitalización al escribir en modo inserción
+    if vim.b[ev.buf].auto_capitalize == nil then
+      vim.b[ev.buf].auto_capitalize = true
+    end
+
+    local cap_group = vim.api.nvim_create_augroup("WikiAutoCapitalize_" .. ev.buf, { clear = true })
+    vim.api.nvim_create_autocmd("InsertCharPre", {
+      group = cap_group,
+      buffer = ev.buf,
+      callback = function()
+        if not vim.b[ev.buf].auto_capitalize then
+          return
+        end
+        local ch = vim.v.char
+        if not ch or ch == "" then
+          return
+        end
+        local upper = vim.fn.toupper(ch)
+        if ch == upper or vim.fn.tolower(ch) ~= ch then
+          return
+        end
+        local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+        if should_auto_capitalize(ev.buf, row, col) then
+          vim.v.char = upper
+        end
+      end,
+    })
+
+    vim.keymap.set("n", "<leader>mc", function()
+      vim.b[ev.buf].auto_capitalize = not vim.b[ev.buf].auto_capitalize
+      vim.notify("Auto-mayúsculas: " .. (vim.b[ev.buf].auto_capitalize and "ON" or "OFF"))
+    end, { buffer = ev.buf, desc = "Alternar auto-mayúsculas" })
   end,
 })
 
