@@ -6,8 +6,10 @@ set -euo pipefail
 # ============================================================================
 # Uso:
 #   dictado                   Alternar grabación / transcripción (toggle)
+#   dictado --start           Iniciar grabación si está inactivo (push-to-talk)
+#   dictado --stop            Detener grabación y transcribir si está grabando
 #   dictado --download-model  Descargar modelo ggml-small-q5_1.bin (~190 MB)
-#   dictado --cancel          Cancelar grabación activa
+#   dictado --cancel [--quiet] Cancelar grabación activa
 #   dictado --status          Mostrar estado: recording | transcribing | idle
 #   dictado --help            Mostrar ayuda
 # ============================================================================
@@ -26,13 +28,27 @@ AUDIO_FILE="$STATE_DIR/audio.wav"
 OUT_PREFIX="$STATE_DIR/out"
 OUT_TXT="$OUT_PREFIX.txt"
 LOCK_DIR="$STATE_DIR/transcribing.lock"
+CONTROL_LOCK="$STATE_DIR/control.lock"
+
+acquire_control_lock() {
+  mkdir -p "$STATE_DIR"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$CONTROL_LOCK"
+    flock 9
+  fi
+}
+
+release_control_lock() {
+  flock -u 9 2>/dev/null || true
+  exec 9>&- 2>/dev/null || true
+}
 
 notify() {
   local summary="$1"
   local body="${2:-}"
   local urgency="${3:-normal}"
   if command -v notify-send >/dev/null 2>&1; then
-    notify-send -u "$urgency" -h string:x-canonical-private-synchronous:dictado "$summary" "$body" || true
+    notify-send -u "$urgency" -h string:x-canonical-private-synchronous:dictado "$summary" "$body" 9>&- || true
   fi
 }
 
@@ -116,11 +132,14 @@ print_help() {
 Uso: dictado [OPCIÓN]
 
 Opciones:
-  (sin argumentos)   Inicia la grabación o la detiene y transcribe (toggle)
-  --download-model   Descarga ggml-small-q5_1.bin en ~/.local/share/whisper/
-  --cancel           Cancela la grabación en curso y limpia archivos temporales
-  --status           Imprime el estado actual: recording, transcribing o idle
-  -h, --help         Muestra esta ayuda
+  (sin argumentos)       Inicia la grabación o la detiene y transcribe (toggle)
+  --start, start         Inicia grabación si está inactivo (push-to-talk)
+  --stop, stop           Detiene grabación y transcribe si está grabando
+  --download-model       Descarga ggml-small-q5_1.bin en ~/.local/share/whisper/
+  --cancel [--quiet]     Cancela la grabación en curso y limpia archivos temporales
+  --cancel-quiet         Cancela sin mostrar notificación ni actuar si está inactivo
+  --status               Imprime el estado actual: recording, transcribing o idle
+  -h, --help             Muestra esta ayuda
 
 Variables de entorno:
   DICTADO_MODEL           Ruta al modelo ggml (default: ~/.local/share/whisper/ggml-small-q5_1.bin)
@@ -191,7 +210,7 @@ start_osd() {
   local osd_bin="$SCRIPT_DIR/dictado-osd"
   if [[ -x "$osd_bin" ]] && command -v python3 >/dev/null 2>&1; then
     stop_osd
-    nohup "$osd_bin" "$STATE_DIR" </dev/null >/dev/null 2>&1 &
+    nohup "$osd_bin" "$STATE_DIR" </dev/null >/dev/null 2>&1 9>&- &
     printf '%s\n' "$!" >"$OSD_PID_FILE"
   fi
 }
@@ -208,18 +227,29 @@ stop_osd() {
 }
 
 cmd_cancel() {
-  mkdir -p "$STATE_DIR"
+  local quiet="${1:-0}"
+  local was_recording=0
+  acquire_control_lock
   if is_recording; then
     local pid
     pid="$(<"$PID_FILE")"
     stop_recorder "$pid"
+    was_recording=1
   fi
   rm -f "$PID_FILE" "$AUDIO_FILE" "$OUT_TXT"
   stop_osd
-  notify "Dictado cancelado" "Grabación descartada."
+  release_control_lock
+  if [[ "$quiet" != "1" ]]; then
+    if (( was_recording == 1 )); then
+      notify "Dictado cancelado" "Grabación descartada."
+    else
+      notify "Dictado cancelado" "No había grabación activa."
+    fi
+  fi
 }
 
 start_recording() {
+  local mode="${1:-toggle}"
   local whisper_bin
   if ! whisper_bin="$(find_whisper_bin)"; then
     notify "Error en dictado" "No se encontró whisper-cli / whisper-cpp. Instala whisper-cpp primero." "critical"
@@ -234,17 +264,17 @@ start_recording() {
 
   local rec_pid
   if command -v pw-record >/dev/null 2>&1; then
-    nohup pw-record --latency=30ms --rate=16000 --channels=1 --format=s16 "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
+    nohup pw-record --latency=30ms --rate=16000 --channels=1 --format=s16 "$AUDIO_FILE" </dev/null >/dev/null 2>&1 9>&- &
     rec_pid=$!
   elif command -v arecord >/dev/null 2>&1; then
-    nohup arecord -q -f S16_LE -r 16000 -c 1 -t wav "$AUDIO_FILE" </dev/null >/dev/null 2>&1 &
+    nohup arecord -q -f S16_LE -r 16000 -c 1 -t wav "$AUDIO_FILE" </dev/null >/dev/null 2>&1 9>&- &
     rec_pid=$!
   else
     notify "Error en dictado" "No se encontró pw-record ni arecord para grabar audio." "critical"
     exit 1
   fi
 
-  sleep 0.15
+  sleep 0.08
   if ! kill -0 "$rec_pid" 2>/dev/null; then
     notify "Error en dictado" "La grabadora de audio falló al iniciar." "critical"
     exit 1
@@ -252,7 +282,11 @@ start_recording() {
 
   printf '%s\n' "$rec_pid" >"$PID_FILE"
   start_osd
-  notify "🎙️ Dictado iniciado" "Habla ahora y vuelve a pulsar para transcribir."
+  if [[ "$mode" == "ptt" ]]; then
+    notify "🎙️ Dictado iniciado" "Mantén pulsado y suelta para transcribir."
+  else
+    notify "🎙️ Dictado iniciado" "Habla ahora y vuelve a pulsar para transcribir."
+  fi
 }
 
 stop_and_transcribe() {
@@ -262,10 +296,12 @@ stop_and_transcribe() {
 
   if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     rm -f "$PID_FILE"
+    release_control_lock
     notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
     return 0
   fi
   rm -f "$PID_FILE"
+  release_control_lock
   trap 'rm -f "$AUDIO_FILE" "$OUT_TXT"; rmdir "$LOCK_DIR" 2>/dev/null || true; stop_osd' EXIT
 
   if [[ ! -s "$AUDIO_FILE" ]]; then
@@ -335,12 +371,42 @@ main() {
   mkdir -p "$STATE_DIR"
 
   case "${1:-}" in
+    --start|start)
+      acquire_control_lock
+      if [[ -d "$LOCK_DIR" ]]; then
+        release_control_lock
+        notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
+        exit 0
+      fi
+      if ! is_recording; then
+        start_recording ptt
+      fi
+      release_control_lock
+      return
+      ;;
+    --stop|stop)
+      acquire_control_lock
+      if ! is_recording; then
+        release_control_lock
+        return 0
+      fi
+      stop_and_transcribe
+      return
+      ;;
     --download-model|download)
       cmd_download_model
       return
       ;;
     --cancel|cancel)
-      cmd_cancel
+      local quiet=0
+      if [[ "${2:-}" == "--quiet" || "${2:-}" == "-q" ]]; then
+        quiet=1
+      fi
+      cmd_cancel "$quiet"
+      return
+      ;;
+    --cancel-quiet)
+      cmd_cancel 1
       return
       ;;
     --status|status)
@@ -360,7 +426,9 @@ main() {
       ;;
   esac
 
+  acquire_control_lock
   if [[ -d "$LOCK_DIR" ]]; then
+    release_control_lock
     notify "⏳ Dictado ocupado" "Ya hay una transcripción en curso."
     exit 0
   fi
@@ -368,7 +436,8 @@ main() {
   if is_recording; then
     stop_and_transcribe
   else
-    start_recording
+    start_recording toggle
+    release_control_lock
   fi
 }
 

@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+"""Escucha de tecla push-to-talk vía /dev/input/event* para dictado."""
+
+from __future__ import annotations
+
+import argparse
+import ctypes
+import fcntl
+import getpass
+import os
+import queue
+import re
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import threading
+import time
+from select import select
+
+EV_KEY = 1
+EVENT_STRUCT = struct.Struct("llHHi")
+WORD_BITS = ctypes.sizeof(ctypes.c_ulong) * 8
+
+KEY_CODES = {
+    "KEY_RIGHTCTRL": 97,
+    "KEY_LEFTCTRL": 29,
+    "KEY_RIGHTALT": 100,
+    "KEY_LEFTALT": 56,
+    "KEY_F12": 88,
+    "KEY_CAPSLOCK": 58,
+    "KEY_PAUSE": 119,
+    "KEY_SCROLLLOCK": 70,
+}
+
+SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
+DEFAULT_DICTADO_BIN = os.path.join(SCRIPT_DIR, "dictado")
+DEFAULT_KEY = os.environ.get("DICTADO_PTT_KEY", "KEY_RIGHTCTRL")
+try:
+    DEFAULT_MIN_MS = int(os.environ.get("DICTADO_PTT_MIN_MS", "200"))
+except ValueError:
+    DEFAULT_MIN_MS = 200
+
+STATE_DIR = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or "/tmp", "dictado")
+PTT_LOCK_PATH = os.path.join(STATE_DIR, "ptt.lock")
+
+
+def resolve_key_code(spec: str) -> tuple[str, int]:
+    cleaned = spec.strip()
+    if cleaned.isdigit():
+        code = int(cleaned)
+        for name, val in KEY_CODES.items():
+            if val == code:
+                return name, code
+        return f"KEY_{code}", code
+    upper = cleaned.upper()
+    if not upper.startswith("KEY_") and f"KEY_{upper}" in KEY_CODES:
+        upper = f"KEY_{upper}"
+    if upper in KEY_CODES:
+        return upper, KEY_CODES[upper]
+    known = ", ".join(sorted(KEY_CODES))
+    raise ValueError(f"Tecla desconocida '{spec}'. Usa un código numérico o una de: {known}")
+
+
+def find_matching_devices(target_code: int) -> list[tuple[str, str]]:
+    """Lee /proc/bus/input/devices y devuelve [(event_path, name), ...] que soportan target_code."""
+    try:
+        with open("/proc/bus/input/devices", "r", encoding="utf-8", errors="replace") as fh:
+            content = fh.read()
+    except OSError as exc:
+        print(f"Error al leer /proc/bus/input/devices: {exc}", file=sys.stderr)
+        return []
+
+    devices: list[tuple[str, str]] = []
+    for block in content.strip().split("\n\n"):
+        name = "Dispositivo desconocido"
+        handlers: list[str] = []
+        key_hex = ""
+        for line in block.splitlines():
+            if line.startswith("N: Name="):
+                m = re.search(r'Name="([^"]*)"', line)
+                if m:
+                    name = m.group(1)
+            elif line.startswith("H: Handlers="):
+                handlers = re.findall(r"event\d+", line)
+            elif line.startswith("B: KEY="):
+                key_hex = line[len("B: KEY=") :].strip()
+
+        if not handlers or not key_hex:
+            continue
+
+        try:
+            words = [int(w, 16) for w in reversed(key_hex.split())]
+        except ValueError:
+            continue
+
+        word_idx = target_code // WORD_BITS
+        bit_idx = target_code % WORD_BITS
+        if word_idx < len(words) and ((words[word_idx] >> bit_idx) & 1):
+            for handler in handlers:
+                devices.append((f"/dev/input/{handler}", name))
+
+    return devices
+
+
+def notify_warning(summary: str, body: str) -> None:
+    if shutil.which("notify-send"):
+        try:
+            subprocess.run(
+                [
+                    "notify-send",
+                    "-u",
+                    "critical",
+                    "-h",
+                    "string:x-canonical-private-synchronous:dictado-ptt",
+                    summary,
+                    body,
+                ],
+                check=False,
+            )
+        except OSError:
+            pass
+
+
+def print_permission_hint(user: str) -> None:
+    print(
+        "\nPermiso denegado al leer dispositivos /dev/input/event*.\n"
+        f"Agrega tu usuario al grupo 'input' ejecutando:\n"
+        f"  sudo usermod -aG input {user}\n"
+        "Después cierra sesión y vuelve a entrar para que aplique el grupo.",
+        file=sys.stderr,
+    )
+
+
+def run_check(key_name: str, target_code: int) -> int:
+    devices = find_matching_devices(target_code)
+    print(f"Tecla objetivo: {key_name} (código {target_code})")
+    if not devices:
+        print("No se encontraron dispositivos de entrada que soporten esta tecla.")
+        return 1
+
+    print(f"Dispositivos compatibles detectados ({len(devices)}):")
+    readable_count = 0
+    perm_denied = False
+    for path, name in devices:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            os.close(fd)
+            readable_count += 1
+            print(f"  [OK] {path} ({name})")
+        except PermissionError:
+            perm_denied = True
+            print(f"  [SIN PERMISO] {path} ({name})")
+        except OSError as exc:
+            print(f"  [ERROR: {exc.strerror or exc}] {path} ({name})")
+
+    if readable_count > 0:
+        print(f"Listo: {readable_count} dispositivo(s) accesible(s) para push-to-talk.")
+        return 0
+
+    if perm_denied:
+        print_permission_hint(getpass.getuser())
+    return 1
+
+
+def acquire_single_instance_lock() -> int | None:
+    os.makedirs(STATE_DIR, exist_ok=True)
+    fd = os.open(PTT_LOCK_PATH, os.O_CREAT | os.O_RDWR, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    os.ftruncate(fd, 0)
+    os.write(fd, f"{os.getpid()}\n".encode("utf-8"))
+    return fd
+
+
+def command_worker(cmd_queue: queue.Queue[str | None], dictado_bin: str) -> None:
+    while True:
+        cmd = cmd_queue.get()
+        if cmd is None:
+            cmd_queue.task_done()
+            break
+        try:
+            if cmd == "start":
+                subprocess.run([dictado_bin, "--start"], check=False)
+            elif cmd == "cancel":
+                subprocess.run([dictado_bin, "--cancel", "--quiet"], check=False)
+            elif cmd == "stop":
+                subprocess.Popen(
+                    [dictado_bin, "--stop"],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+        except OSError as exc:
+            print(f"Error ejecutando {dictado_bin}: {exc}", file=sys.stderr)
+        finally:
+            cmd_queue.task_done()
+
+
+def run_daemon(
+    key_name: str,
+    target_code: int,
+    min_hold_ms: int,
+    dictado_bin: str,
+) -> int:
+    if not os.path.isfile(dictado_bin) or not os.access(dictado_bin, os.X_OK):
+        print(f"Error: no se encontró ejecutable {dictado_bin}", file=sys.stderr)
+        return 1
+
+    lock_fd = acquire_single_instance_lock()
+    if lock_fd is None:
+        print("dictado-ptt ya se encuentra en ejecución.")
+        return 0
+
+    stop_event = threading.Event()
+
+    def _handle_signal(_signum: int, _frame: object) -> None:
+        stop_event.set()
+
+    signal.signal(signal.SIGINT, _handle_signal)
+    signal.signal(signal.SIGTERM, _handle_signal)
+
+    cmd_queue: queue.Queue[str | None] = queue.Queue()
+    worker = threading.Thread(
+        target=command_worker, args=(cmd_queue, dictado_bin), daemon=True
+    )
+    worker.start()
+
+    fd_to_path: dict[int, str] = {}
+    path_to_fd: dict[str, int] = {}
+    pressed_paths: set[str] = set()
+    press_time = 0.0
+    aborted_by_combo = False
+    first_scan = True
+    last_scan = 0.0
+
+    def close_all() -> None:
+        for fd in list(fd_to_path.keys()):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        fd_to_path.clear()
+        path_to_fd.clear()
+
+    def sync_devices() -> bool:
+        nonlocal first_scan
+        devices = find_matching_devices(target_code)
+        target_paths = {path for path, _ in devices}
+
+        for path in list(path_to_fd.keys()):
+            if path not in target_paths:
+                fd = path_to_fd.pop(path)
+                fd_to_path.pop(fd, None)
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                if path in pressed_paths:
+                    pressed_paths.discard(path)
+                    if not pressed_paths and not aborted_by_combo:
+                        cmd_queue.put("stop")
+
+        perm_denied = False
+        for path, _name in devices:
+            if path in path_to_fd:
+                continue
+            try:
+                fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+                fd_to_path[fd] = path
+                path_to_fd[path] = fd
+            except PermissionError:
+                perm_denied = True
+            except OSError:
+                pass
+
+        if first_scan:
+            first_scan = False
+            if not fd_to_path and perm_denied:
+                user = getpass.getuser()
+                print_permission_hint(user)
+                notify_warning(
+                    "dictado-ptt sin permisos de entrada",
+                    f"Ejecuta: sudo usermod -aG input {user} y vuelve a iniciar sesión.",
+                )
+                return False
+        return True
+
+    try:
+        while not stop_event.is_set():
+            now = time.monotonic()
+            if now - last_scan >= 3.0 or first_scan:
+                last_scan = now
+                if not sync_devices():
+                    return 1
+
+            if not fd_to_path:
+                stop_event.wait(3.0)
+                continue
+
+            try:
+                readable, _, _ = select(list(fd_to_path.keys()), [], [], 3.0)
+            except (InterruptedError, ValueError, OSError):
+                continue
+
+            for fd in readable:
+                path = fd_to_path.get(fd)
+                if path is None:
+                    continue
+                try:
+                    data = os.read(fd, EVENT_STRUCT.size * 64)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    data = b""
+
+                if not data:
+                    fd_to_path.pop(fd, None)
+                    path_to_fd.pop(path, None)
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    if path in pressed_paths:
+                        pressed_paths.discard(path)
+                        if not pressed_paths and not aborted_by_combo:
+                            cmd_queue.put("stop")
+                    continue
+
+                usable = len(data) - (len(data) % EVENT_STRUCT.size)
+                for offset in range(0, usable, EVENT_STRUCT.size):
+                    _sec, _usec, ev_type, code, value = EVENT_STRUCT.unpack_from(
+                        data, offset
+                    )
+                    if ev_type != EV_KEY:
+                        continue
+
+                    if code == target_code:
+                        if value == 1:
+                            if not pressed_paths:
+                                press_time = time.monotonic()
+                                aborted_by_combo = False
+                                cmd_queue.put("start")
+                            pressed_paths.add(path)
+                        elif value == 0 and path in pressed_paths:
+                            pressed_paths.discard(path)
+                            if not pressed_paths:
+                                if aborted_by_combo:
+                                    continue
+                                held_ms = (time.monotonic() - press_time) * 1000.0
+                                if min_hold_ms > 0 and held_ms < min_hold_ms:
+                                    cmd_queue.put("cancel")
+                                else:
+                                    cmd_queue.put("stop")
+                    elif value == 1 and pressed_paths and not aborted_by_combo:
+                        aborted_by_combo = True
+                        cmd_queue.put("cancel")
+    finally:
+        if pressed_paths and not aborted_by_combo:
+            cmd_queue.put("cancel")
+        cmd_queue.put(None)
+        worker.join(timeout=2.0)
+        close_all()
+        try:
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            os.close(lock_fd)
+        except OSError:
+            pass
+
+    return 0
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="dictado-ptt",
+        description=(
+            "Demonio push-to-talk para dictado mediante lectura directa de "
+            "/dev/input/event* (por defecto usa Control derecho)."
+        ),
+    )
+    parser.add_argument(
+        "--key",
+        default=DEFAULT_KEY,
+        help=(
+            "Nombre o código numérico de la tecla evdev "
+            f"(default: {DEFAULT_KEY}, env: DICTADO_PTT_KEY)."
+        ),
+    )
+    parser.add_argument(
+        "--min-ms",
+        type=int,
+        default=DEFAULT_MIN_MS,
+        help=(
+            "Duración mínima en milisegundos para transcribir; pulsaciones "
+            f"más cortas cancelan sin transcribir (default: {DEFAULT_MIN_MS}, 0 desactiva)."
+        ),
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verifica qué dispositivos tienen la tecla configurada y si hay permisos de lectura.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    try:
+        key_name, target_code = resolve_key_code(args.key)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.min_ms < 0:
+        print("Error: --min-ms debe ser >= 0.", file=sys.stderr)
+        return 2
+
+    if args.check:
+        return run_check(key_name, target_code)
+
+    return run_daemon(key_name, target_code, args.min_ms, DEFAULT_DICTADO_BIN)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
