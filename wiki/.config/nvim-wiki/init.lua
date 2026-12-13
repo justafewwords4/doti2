@@ -277,6 +277,20 @@ require("lazy").setup({
       opts = {},
     },
 
+    -- Autocierre inteligente de paréntesis, corchetes, llaves y comillas
+    {
+      "echasnovski/mini.pairs",
+      version = false,
+      event = "InsertEnter",
+      opts = {
+        modes = { insert = true, command = false, terminal = false },
+        mappings = {
+          -- Evita generar una 4.ª comilla invertida al escribir bloques ``` en Markdown
+          ["`"] = { action = "closeopen", pair = "``", neigh_pattern = "[^\\`].", register = { cr = false } },
+        },
+      },
+    },
+
     -- Guía interactiva de atajos al pulsar <Espacio>
     {
       "folke/which-key.nvim",
