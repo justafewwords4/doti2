@@ -578,6 +578,25 @@ require("lazy").setup({
       },
     },
 
+    -- Envolver, borrar o reemplazar delimitadores (paréntesis, comillas, etc.)
+    -- Usa prefijo `gz` para no chocar con `sd`/`sh` (paneles/buffers) ni `gs` (Flash)
+    {
+      "echasnovski/mini.surround",
+      version = false,
+      event = "VeryLazy",
+      opts = {
+        mappings = {
+          add = "gza",
+          delete = "gzd",
+          find = "gzf",
+          find_left = "gzF",
+          highlight = "gzh",
+          replace = "gzr",
+          update_n_lines = "gzn",
+        },
+      },
+    },
+
     -- Navegación rápida tipo EasyMotion (etiquetas de salto en pantalla)
     {
       "folke/flash.nvim",
@@ -606,6 +625,7 @@ require("lazy").setup({
           { "<leader>g", group = "Git" },
           { "<leader>q", group = "Salir" },
           { "s", group = "Paneles / Archivo" },
+          { "gz", group = "Surround (envolver)", mode = { "n", "x" } },
         },
       },
     },
