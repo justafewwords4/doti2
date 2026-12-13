@@ -236,6 +236,7 @@ require("lazy").setup({
         },
         integrations = {
           blink_cmp = true,
+          flash = true,
           mini = { enabled = true },
           render_markdown = true,
           snacks = { enabled = true },
@@ -288,6 +289,21 @@ require("lazy").setup({
           -- Evita generar una 4.ª comilla invertida al escribir bloques ``` en Markdown
           ["`"] = { action = "closeopen", pair = "``", neigh_pattern = "[^\\`].", register = { cr = false } },
         },
+      },
+    },
+
+    -- Navegación rápida tipo EasyMotion (etiquetas de salto en pantalla)
+    {
+      "folke/flash.nvim",
+      event = "VeryLazy",
+      opts = {},
+      keys = {
+        { "gs", mode = { "n", "x", "o" }, function() require("flash").jump() end, desc = "Flash: Saltar" },
+        { "<leader>s", mode = { "n", "x", "o" }, function() require("flash").jump() end, desc = "Saltar con Flash" },
+        { "gS", mode = { "n", "x", "o" }, function() require("flash").treesitter() end, desc = "Flash: Seleccionar bloque (Treesitter)" },
+        { "r", mode = "o", function() require("flash").remote() end, desc = "Flash: Acción remota" },
+        { "R", mode = { "o", "x" }, function() require("flash").treesitter_search() end, desc = "Flash: Búsqueda Treesitter" },
+        { "<c-s>", mode = { "c" }, function() require("flash").toggle() end, desc = "Flash: Alternar en búsqueda (/)" },
       },
     },
 
