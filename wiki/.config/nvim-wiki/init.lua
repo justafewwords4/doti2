@@ -802,6 +802,12 @@ require("lazy").setup({
           enable = false,
         },
 
+        -- Usa ruta relativa al vault en wikilinks para evitar colisiones (p. ej. _index.md)
+        link = {
+          style = "wiki",
+          format = "absolute",
+        },
+
         picker = {
           name = "snacks.picker",
         },
