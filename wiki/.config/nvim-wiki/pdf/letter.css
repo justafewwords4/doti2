@@ -1,0 +1,279 @@
+/* Estilos PDF — Tamaño Carta (US Letter) */
+
+@page {
+  size: letter;
+  margin: 20mm 20mm 22mm 20mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-family: "Adwaita Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-size: 8.5pt;
+    color: #64748b;
+  }
+}
+
+html {
+  font-size: 10.5pt;
+}
+
+body {
+  font-family: "Adwaita Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+  font-size: 10.5pt;
+  line-height: 1.55;
+  color: #1e293b;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: break-word;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: #0f172a;
+  font-weight: 700;
+  line-height: 1.25;
+  margin-top: 1.25em;
+  margin-bottom: 0.45em;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+h1 {
+  font-size: 20pt;
+  border-bottom: 1.5pt solid #cbd5e1;
+  padding-bottom: 0.25em;
+  margin-top: 0;
+}
+
+h2 {
+  font-size: 15pt;
+  border-bottom: 0.75pt solid #e2e8f0;
+  padding-bottom: 0.18em;
+}
+
+h3 {
+  font-size: 12.5pt;
+  color: #1e3a5f;
+}
+
+h4 {
+  font-size: 11pt;
+  color: #334155;
+}
+
+p {
+  margin: 0 0 0.75em 0;
+}
+
+ul, ol {
+  margin: 0 0 0.8em 0;
+  padding-left: 1.5em;
+}
+
+li {
+  margin-bottom: 0.28em;
+}
+
+li > p {
+  margin-bottom: 0.35em;
+}
+
+ul.task-list {
+  list-style: none;
+  padding-left: 0.4em;
+}
+
+ul.task-list input[type="checkbox"] {
+  margin-right: 0.45em;
+  vertical-align: middle;
+}
+
+a {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+
+hr {
+  border: none;
+  border-top: 0.75pt solid #cbd5e1;
+  margin: 1.2em 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.8em auto;
+}
+
+code {
+  font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+  font-size: 9pt;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.1em 0.3em;
+  border-radius: 3pt;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+  font-size: 8.8pt;
+  line-height: 1.42;
+  background-color: #f8fafc;
+  border: 0.75pt solid #cbd5e1;
+  border-radius: 4pt;
+  padding: 0.7em 0.85em;
+  margin: 0.8em 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  break-inside: avoid;
+}
+
+pre code {
+  background-color: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.9em 0;
+  font-size: 9.5pt;
+}
+
+thead {
+  display: table-header-group;
+}
+
+tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+th, td {
+  border: 0.75pt solid #cbd5e1;
+  padding: 0.42em 0.6em;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+th {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+blockquote {
+  border-left: 3pt solid #94a3b8;
+  background-color: #f8fafc;
+  color: #334155;
+  margin: 0.85em 0;
+  padding: 0.55em 0.9em;
+  border-radius: 0 3pt 3pt 0;
+}
+
+blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Callouts de Obsidian / render-markdown */
+.callout {
+  border-left: 3.5pt solid #64748b;
+  background-color: #f8fafc;
+  border-radius: 0 4pt 4pt 0;
+  padding: 0.65em 0.95em;
+  margin: 0.9em 0;
+}
+
+.callout > :last-child {
+  margin-bottom: 0;
+}
+
+.callout-title {
+  font-weight: 700;
+  font-size: 10pt;
+  color: #1e293b;
+  margin-bottom: 0.4em;
+}
+
+.callout-title p {
+  margin: 0;
+}
+
+.callout-abstract,
+.callout-summary,
+.callout-tldr {
+  border-left-color: #0891b2;
+  background-color: #ecfeff;
+}
+.callout-abstract .callout-title,
+.callout-summary .callout-title,
+.callout-tldr .callout-title {
+  color: #155e75;
+}
+
+.callout-cite,
+.callout-quote {
+  border-left-color: #6366f1;
+  background-color: #eef2ff;
+}
+.callout-cite .callout-title,
+.callout-quote .callout-title {
+  color: #3730a3;
+}
+
+.callout-tip,
+.callout-hint {
+  border-left-color: #059669;
+  background-color: #ecfdf5;
+}
+.callout-tip .callout-title,
+.callout-hint .callout-title {
+  color: #065f46;
+}
+
+.callout-note {
+  border-left-color: #2563eb;
+  background-color: #eff6ff;
+}
+.callout-note .callout-title {
+  color: #1e40af;
+}
+
+.callout-important {
+  border-left-color: #7c3aed;
+  background-color: #f5f3ff;
+}
+.callout-important .callout-title {
+  color: #5b21b6;
+}
+
+.callout-warning,
+.callout-attention {
+  border-left-color: #d97706;
+  background-color: #fffbeb;
+}
+.callout-warning .callout-title,
+.callout-attention .callout-title {
+  color: #92400e;
+}
+
+.callout-caution,
+.callout-danger,
+.callout-error {
+  border-left-color: #dc2626;
+  background-color: #fef2f2;
+}
+.callout-caution .callout-title,
+.callout-danger .callout-title,
+.callout-error .callout-title {
+  color: #991b1b;
+}
+
+.callout-info {
+  border-left-color: #0284c7;
+  background-color: #f0f9ff;
+}
+.callout-info .callout-title {
+  color: #075985;
+}

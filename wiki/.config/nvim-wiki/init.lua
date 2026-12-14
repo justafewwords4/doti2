@@ -134,6 +134,8 @@ local function should_auto_capitalize(bufnr, row, col)
   return false
 end
 
+local export_markdown_to_pdf
+
 -- Ajustes específicos para lectura y escritura cómoda en Markdown
 vim.api.nvim_create_autocmd("FileType", {
   pattern = { "markdown" },
@@ -191,6 +193,22 @@ vim.api.nvim_create_autocmd("FileType", {
       vim.b[ev.buf].auto_capitalize = not vim.b[ev.buf].auto_capitalize
       vim.notify("Auto-mayúsculas: " .. (vim.b[ev.buf].auto_capitalize and "ON" or "OFF"))
     end, { buffer = ev.buf, desc = "Alternar auto-mayúsculas" })
+
+    vim.keymap.set("n", "<leader>me", function()
+      export_markdown_to_pdf({ selection = false })
+    end, { buffer = ev.buf, desc = "Exportar a PDF (Carta / Teléfono)" })
+
+    vim.keymap.set("x", "<leader>me", function()
+      export_markdown_to_pdf({ selection = true })
+    end, { buffer = ev.buf, desc = "Exportar selección a PDF (Carta / Teléfono)" })
+
+    vim.api.nvim_buf_create_user_command(ev.buf, "ExportPdf", function(cmd_opts)
+      if cmd_opts.range == 2 then
+        export_markdown_to_pdf({ selection = true, line1 = cmd_opts.line1, line2 = cmd_opts.line2 })
+      else
+        export_markdown_to_pdf({ selection = false })
+      end
+    end, { range = true, desc = "Exportar nota o selección a PDF (Carta / Teléfono)" })
   end,
 })
 
@@ -478,6 +496,93 @@ local function insert_related_links()
   end))
 end
 
+-- Exportar nota completa o selección visual a PDF (Carta o Teléfono vertical)
+export_markdown_to_pdf = function(opts)
+  opts = opts or {}
+  local bufnr = vim.api.nvim_get_current_buf()
+  local buf_path = vim.api.nvim_buf_get_name(bufnr)
+
+  if vim.fn.executable("pandoc") == 0 or vim.fn.executable("weasyprint") == 0 then
+    vim.notify("Falta 'pandoc' o 'weasyprint' en el PATH del sistema.", vim.log.levels.ERROR)
+    return
+  end
+
+  local script_path = vim.fn.stdpath("config") .. "/scripts/md2pdf.py"
+  if not (vim.uv or vim.loop).fs_stat(script_path) then
+    vim.notify("No se encontró el script: " .. script_path, vim.log.levels.ERROR)
+    return
+  end
+
+  local lines
+  local is_selection = opts.selection == true
+  if is_selection then
+    if opts.line1 and opts.line2 then
+      lines = vim.api.nvim_buf_get_lines(bufnr, opts.line1 - 1, opts.line2, false)
+    else
+      local mode = vim.fn.mode()
+      lines = vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos("."), { type = mode })
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes("<Esc>", true, false, true), "nx", false)
+    end
+  else
+    lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  end
+
+  local content = table.concat(lines, "\n")
+  if vim.trim(content) == "" then
+    vim.notify("No hay contenido para exportar a PDF.", vim.log.levels.WARN)
+    return
+  end
+
+  local choices = {
+    { label = "Carta (US Letter)", format = "letter" },
+    { label = "Teléfono (vertical, sin scroll horizontal)", format = "mobile" },
+  }
+
+  vim.ui.select(choices, {
+    prompt = is_selection and "Exportar selección a PDF:" or "Exportar nota completa a PDF:",
+    format_item = function(item)
+      return item.label
+    end,
+  }, function(choice)
+    if not choice then
+      return
+    end
+
+    local cmd = {
+      "python3",
+      script_path,
+      "--format",
+      choice.format,
+      "--vault-dir",
+      wiki_dir,
+    }
+    if buf_path ~= "" then
+      vim.list_extend(cmd, { "--source-path", buf_path })
+    end
+    if is_selection then
+      table.insert(cmd, "--selection")
+    end
+
+    vim.notify("Generando PDF (" .. choice.label .. ")...", vim.log.levels.INFO)
+
+    vim.system(cmd, { stdin = content, text = true }, function(res)
+      vim.schedule(function()
+        if res.code ~= 0 then
+          local err = vim.trim(res.stderr or "")
+          if err == "" then
+            err = "código " .. tostring(res.code)
+          end
+          vim.notify("Error al exportar PDF: " .. err, vim.log.levels.ERROR)
+          return
+        end
+
+        local out_path = vim.trim(res.stdout or "")
+        vim.notify("PDF exportado: " .. out_path, vim.log.levels.INFO)
+      end)
+    end)
+  end)
+end
+
 -- 3. Bootstrap de lazy.nvim en stdpath("data") de nvim-wiki ------------------
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
@@ -626,6 +731,75 @@ require("lazy").setup({
           { "<leader>q", group = "Salir" },
           { "s", group = "Paneles / Archivo" },
           { "gz", group = "Surround (envolver)", mode = { "n", "x" } },
+        },
+      },
+    },
+
+    -- Resaltado y búsqueda global de tareas/etiquetas (funciona en texto Markdown, fuera de comentarios)
+    {
+      "folke/todo-comments.nvim",
+      event = { "BufReadPost", "BufNewFile" },
+      dependencies = { "nvim-lua/plenary.nvim", "folke/snacks.nvim" },
+      opts = {
+        signs = true,
+        merge_keywords = false,
+        keywords = {
+          TODO = { icon = " ", color = "info", alt = { "PENDIENTE" } },
+          NEXT = { icon = "󱐋 ", color = "next" },
+          WAITING = { icon = " ", color = "warning", alt = { "WAIT", "ESPERANDO" } },
+          INVESTIGAR = { icon = " ", color = "hint", alt = { "RESEARCH", "DUDA" } },
+          REVISAR = { icon = " ", color = "default", alt = { "REVIEW", "FIX", "FIXME" } },
+          DONE = { icon = "󰄬 ", color = "done", alt = { "HECHO" } },
+          CANCELLED = { icon = "󰜺 ", color = "error", alt = { "CANCELADO" } },
+          NOTE = { icon = " ", color = "hint", alt = { "NOTA", "INFO" } },
+          WARN = { icon = " ", color = "warning", alt = { "WARNING" } },
+        },
+        highlight = {
+          comments_only = false, -- Necesario para detectar etiquetas en texto normal de Markdown
+          keyword = "wide",
+          after = "fg",
+        },
+        colors = {
+          error = { "#f38ba8" },
+          warning = { "#f9e2af" },
+          info = { "#89b4fa" },
+          hint = { "#94e2d5" },
+          default = { "#cba6f7" },
+          next = { "#fab387" },
+          done = { "#a6e3a1" },
+        },
+      },
+      keys = {
+        { "]t", function() require("todo-comments").jump_next() end, desc = "Siguiente TODO" },
+        { "[t", function() require("todo-comments").jump_prev() end, desc = "Anterior TODO" },
+        {
+          "<leader>ft",
+          function()
+            Snacks.picker.todo_comments({
+              cwd = wiki_dir,
+              keywords = { "TODO", "PENDIENTE", "NEXT", "WAITING", "WAIT", "ESPERANDO", "INVESTIGAR", "RESEARCH", "DUDA", "REVISAR", "REVIEW", "FIX", "FIXME" },
+            })
+          end,
+          desc = "Buscar pendientes (TODO/WAITING/etc.) en el Wiki",
+        },
+        {
+          "<leader>fT",
+          function()
+            Snacks.picker.todo_comments({ cwd = wiki_dir })
+          end,
+          desc = "Buscar todas las etiquetas (incl. DONE/CANCELLED)",
+        },
+        {
+          "<leader>fb",
+          function()
+            local file = vim.api.nvim_buf_get_name(0)
+            if file == "" then
+              vim.notify("El buffer actual aún no está guardado en disco", vim.log.levels.WARN)
+              return
+            end
+            Snacks.picker.todo_comments({ dirs = { file } })
+          end,
+          desc = "Buscar TODOs en el archivo actual",
         },
       },
     },

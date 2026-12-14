@@ -1,0 +1,285 @@
+/* Estilos PDF — Teléfono vertical (lectura cómoda sin scroll horizontal) */
+
+@page {
+  size: 100mm 175mm;
+  margin: 6mm 6mm 8mm 6mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-family: "Adwaita Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-size: 7.5pt;
+    color: #64748b;
+  }
+}
+
+html {
+  font-size: 12pt;
+}
+
+body {
+  font-family: "Adwaita Sans", "Liberation Sans", "DejaVu Sans", sans-serif;
+  font-size: 12pt;
+  line-height: 1.48;
+  color: #1e293b;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: break-word;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  color: #0f172a;
+  font-weight: 700;
+  line-height: 1.22;
+  margin-top: 1em;
+  margin-bottom: 0.38em;
+  break-after: avoid;
+  page-break-after: avoid;
+  overflow-wrap: break-word;
+}
+
+h1 {
+  font-size: 16pt;
+  border-bottom: 1.2pt solid #cbd5e1;
+  padding-bottom: 0.2em;
+  margin-top: 0;
+}
+
+h2 {
+  font-size: 13.5pt;
+  border-bottom: 0.6pt solid #e2e8f0;
+  padding-bottom: 0.14em;
+}
+
+h3 {
+  font-size: 12pt;
+  color: #1e3a5f;
+}
+
+h4 {
+  font-size: 11.5pt;
+  color: #334155;
+}
+
+p {
+  margin: 0 0 0.65em 0;
+  overflow-wrap: break-word;
+}
+
+ul, ol {
+  margin: 0 0 0.7em 0;
+  padding-left: 1.25em;
+}
+
+li {
+  margin-bottom: 0.25em;
+  overflow-wrap: break-word;
+}
+
+li > p {
+  margin-bottom: 0.3em;
+}
+
+ul.task-list {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+ul.task-list input[type="checkbox"] {
+  margin-right: 0.4em;
+  vertical-align: middle;
+}
+
+a {
+  color: #1d4ed8;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+hr {
+  border: none;
+  border-top: 0.6pt solid #cbd5e1;
+  margin: 0.9em 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 0.6em auto;
+}
+
+code {
+  font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+  font-size: 8.5pt;
+  background-color: #f1f5f9;
+  color: #0f172a;
+  padding: 0.08em 0.25em;
+  border-radius: 2.5pt;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  font-family: "DejaVu Sans Mono", "Liberation Mono", monospace;
+  font-size: 8.5pt;
+  line-height: 1.38;
+  background-color: #f8fafc;
+  border: 0.6pt solid #cbd5e1;
+  border-radius: 3pt;
+  padding: 0.5em 0.6em;
+  margin: 0.65em 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+pre code {
+  background-color: transparent;
+  padding: 0;
+  font-size: inherit;
+}
+
+table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  margin: 0.7em 0;
+  font-size: 8.5pt;
+  overflow-wrap: anywhere;
+}
+
+thead {
+  display: table-header-group;
+}
+
+tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+th, td {
+  border: 0.6pt solid #cbd5e1;
+  padding: 0.3em 0.4em;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+th {
+  background-color: #f1f5f9;
+  color: #0f172a;
+  font-weight: 700;
+}
+
+blockquote {
+  border-left: 2.5pt solid #94a3b8;
+  background-color: #f8fafc;
+  color: #334155;
+  margin: 0.7em 0;
+  padding: 0.4em 0.65em;
+  border-radius: 0 3pt 3pt 0;
+}
+
+blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Callouts de Obsidian / render-markdown (compactos para móvil) */
+.callout {
+  border-left: 3pt solid #64748b;
+  background-color: #f8fafc;
+  border-radius: 0 3pt 3pt 0;
+  padding: 0.45em 0.65em;
+  margin: 0.75em 0;
+}
+
+.callout > :last-child {
+  margin-bottom: 0;
+}
+
+.callout-title {
+  font-weight: 700;
+  font-size: 10.5pt;
+  color: #1e293b;
+  margin-bottom: 0.3em;
+}
+
+.callout-title p {
+  margin: 0;
+}
+
+.callout-abstract,
+.callout-summary,
+.callout-tldr {
+  border-left-color: #0891b2;
+  background-color: #ecfeff;
+}
+.callout-abstract .callout-title,
+.callout-summary .callout-title,
+.callout-tldr .callout-title {
+  color: #155e75;
+}
+
+.callout-cite,
+.callout-quote {
+  border-left-color: #6366f1;
+  background-color: #eef2ff;
+}
+.callout-cite .callout-title,
+.callout-quote .callout-title {
+  color: #3730a3;
+}
+
+.callout-tip,
+.callout-hint {
+  border-left-color: #059669;
+  background-color: #ecfdf5;
+}
+.callout-tip .callout-title,
+.callout-hint .callout-title {
+  color: #065f46;
+}
+
+.callout-note {
+  border-left-color: #2563eb;
+  background-color: #eff6ff;
+}
+.callout-note .callout-title {
+  color: #1e40af;
+}
+
+.callout-important {
+  border-left-color: #7c3aed;
+  background-color: #f5f3ff;
+}
+.callout-important .callout-title {
+  color: #5b21b6;
+}
+
+.callout-warning,
+.callout-attention {
+  border-left-color: #d97706;
+  background-color: #fffbeb;
+}
+.callout-warning .callout-title,
+.callout-attention .callout-title {
+  color: #92400e;
+}
+
+.callout-caution,
+.callout-danger,
+.callout-error {
+  border-left-color: #dc2626;
+  background-color: #fef2f2;
+}
+.callout-caution .callout-title,
+.callout-danger .callout-title,
+.callout-error .callout-title {
+  color: #991b1b;
+}
+
+.callout-info {
+  border-left-color: #0284c7;
+  background-color: #f0f9ff;
+}
+.callout-info .callout-title {
+  color: #075985;
+}
