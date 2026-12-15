@@ -67,7 +67,17 @@
         match at-startup=true app-id=r#"^(io\.github\.tobagin\.karere|[Kk]arere)$"#
         match at-startup=true app-id=r#"^(org\.telegram\.desktop|TelegramDesktop|telegram-desktop)$"#
         match at-startup=true app-id=r#"^(zen|zen-browser|app\.zen_browser\.zen)$"#
-        match at-startup=true app-id=r#"^[Ee]macs$"#
         match at-startup=true app-id=r#"^(io\.keet\.Keet|[Kk]eet)$"#
         open-on-workspace "chat"
+    }
+
+    window-rule {
+        match at-startup=true app-id=r#"^[Ee]macs$"#
+        match at-startup=true app-id=r#"^[Pp]eer[oO]rg$"#
+        open-on-workspace "tasks"
+    }
+
+    window-rule {
+        match at-startup=true app-id=r#"[Kk]itty"#
+        open-on-workspace "general"
     }

@@ -2,4 +2,5 @@
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Named-Workspaces
 
 workspace "general"
+workspace "tasks"
 workspace "chat"
