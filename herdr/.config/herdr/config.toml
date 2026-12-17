@@ -10,7 +10,7 @@ auto_switch = false
 enabled = false
 
 [keys]
-prefix = ["ctrl+b", "ctrl+space"]
+prefix = ["ctrl+space"]
 detach = ["prefix+q", "prefix+d"]
 
 # Navegación de pestañas

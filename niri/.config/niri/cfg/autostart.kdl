@@ -1,5 +1,15 @@
 // ────────────── Startup Applications ──────────────
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Miscellaneous#spawn-sh-at-startup
 
-    spawn-at-startup "noctalia"
-    spawn-sh-at-startup "$HOME/bin/dictado-ptt"
+spawn-at-startup "noctalia"
+spawn-sh-at-startup "$HOME/bin/dictado-ptt"
+spawn-sh-at-startup "flameshot"
+
+// ─── Chat workspace apps ───
+spawn-at-startup "karere"
+spawn-at-startup "Telegram"
+spawn-at-startup "zen-browser" "--new-window" "https://chat.google.com"
+spawn-at-startup "emacs"
+spawn-at-startup "peerorg"
+spawn-at-startup "flatpak" "run" "io.keet.Keet"
+spawn-at-startup "kitty herdr"
