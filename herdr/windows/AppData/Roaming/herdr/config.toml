@@ -1,0 +1,111 @@
+onboarding = false
+
+[theme]
+name = "dracula"
+auto_switch = false
+
+[terminal]
+default_shell = "C:/Program Files/Git/bin/bash.exe"
+shell_mode = "login"
+new_cwd = "follow"
+
+[ui]
+status_indicators = "symbols"
+
+[keys]
+prefix = ["ctrl+b", "ctrl+space"]
+detach = ["prefix+q", "prefix+d"]
+
+# Navegación de pestañas
+previous_tab = "alt+h"
+next_tab = "alt+l"
+new_tab = "ctrl+shift+t"
+rename_tab = "ctrl+shift+n"
+move_tab_previous = "alt+shift+h"
+move_tab_next = "alt+shift+l"
+
+# Navegación y gestión de workspaces
+next_workspace = "alt+j"
+previous_workspace = "alt+k"
+new_workspace = "prefix+w"
+rename_workspace = "prefix+shift+w"
+
+# Navegación de paneles
+focus_pane_left = "ctrl+shift+h"
+focus_pane_down = "ctrl+shift+j"
+focus_pane_up = "ctrl+shift+k"
+focus_pane_right = "ctrl+shift+l"
+
+# -----------------------------------------------------------------------------
+# Configuración de Plugins: herdr-nvim (ChmaraX/herdr-nvim)
+# -----------------------------------------------------------------------------
+
+# Atajo recomendado por herdr-nvim: Alternar sidebar de Neovim
+[[keys.command]]
+key = "prefix+e"
+type = "plugin_action"
+command = "chmarax.herdr-nvim.toggle"
+description = "nvim sidebar: alternar barra lateral"
+
+# Atajo recomendado por herdr-nvim: Abrir selector difuso de archivos tocados por el agente
+[[keys.command]]
+key = "prefix+o"
+type = "plugin_action"
+command = "chmarax.herdr-nvim.pick-file"
+description = "nvim sidebar: buscar archivos tocados por el agente"
+
+# Acceso directo adicional sin prefijo para Neovim sidebar
+[[keys.command]]
+key = "alt+e"
+type = "plugin_action"
+command = "chmarax.herdr-nvim.toggle"
+description = "nvim sidebar: alternar barra lateral (directo)"
+
+[[keys.command]]
+key = "alt+o"
+type = "plugin_action"
+command = "chmarax.herdr-nvim.pick-file"
+description = "nvim sidebar: buscar archivos del agente (directo)"
+
+# -----------------------------------------------------------------------------
+# Configuración de Plugins: herdr-yazi (speardragon/herdr-yazi)
+# -----------------------------------------------------------------------------
+
+# Atajo recomendado por herdr-yazi: Abrir Yazi en un panel dividido (split) en la ruta actual
+[[keys.command]]
+key = "prefix+y"
+type = "plugin_action"
+command = "ray.file-explorer.open"
+description = "yazi explorer: abrir en panel dividido"
+
+# Atajo recomendado por herdr-yazi: Abrir Yazi en una pestaña nueva
+[[keys.command]]
+key = "prefix+shift+y"
+type = "plugin_action"
+command = "ray.file-explorer.open-tab"
+description = "yazi explorer: abrir en pestaña nueva"
+
+# Acceso directo adicional sin prefijo para Yazi
+[[keys.command]]
+key = "alt+y"
+type = "plugin_action"
+command = "ray.file-explorer.open"
+description = "yazi explorer: abrir en panel dividido (directo)"
+
+# -----------------------------------------------------------------------------
+# Configuración de Plugins: terminal-browser (zenbu-labs/terminal-browser)
+# -----------------------------------------------------------------------------
+
+# Atajo recomendado con prefijo: Abrir navegador Chromium en panel dividido a la derecha
+[[keys.command]]
+key = "prefix+b"
+type = "plugin_action"
+command = "zenbu-labs.terminal-browser.open-split"
+description = "terminal-browser: abrir navegador en split derecho"
+
+# Acceso directo adicional sin prefijo para terminal-browser
+[[keys.command]]
+key = "alt+b"
+type = "plugin_action"
+command = "zenbu-labs.terminal-browser.open-split"
+description = "terminal-browser: abrir navegador en split derecho (directo)"

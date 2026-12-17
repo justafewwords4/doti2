@@ -4,8 +4,12 @@
 -- Se lanza con el comando `wiki` usando NVIM_APPNAME=nvim-wiki, por lo que no
 -- modifica tu configuración habitual de Neovim ni sus plugins.
 --
--- Instalación con GNU Stow desde ~/doti2:
+-- Instalación con GNU Stow (Linux/macOS/WSL) desde ~/doti2:
 --   stow wiki
+--
+-- Instalación en Windows (Git Bash / PowerShell / CMD) desde ~/doti2:
+--   ./wiki/windows/install.cmd
+--   (para desinstalar: ./wiki/windows/install.cmd -Uninstall)
 --
 -- Carpeta de notas por defecto:
 --   ~/zettelkasten (puedes sobreescribirla con WIKI_DIR=~/otra-carpeta wiki)
@@ -507,7 +511,7 @@ export_markdown_to_pdf = function(opts)
     return
   end
 
-  local script_path = vim.fn.stdpath("config") .. "/scripts/md2pdf.py"
+  local script_path = vim.fs.joinpath(vim.fn.stdpath("config"), "scripts", "md2pdf.py")
   if not (vim.uv or vim.loop).fs_stat(script_path) then
     vim.notify("No se encontró el script: " .. script_path, vim.log.levels.ERROR)
     return
@@ -548,14 +552,35 @@ export_markdown_to_pdf = function(opts)
       return
     end
 
-    local cmd = {
-      "python3",
+    local python_cmd
+    if vim.fn.has("win32") == 1 then
+      if vim.fn.executable("py") == 1 then
+        python_cmd = { "py", "-3" }
+      elseif vim.fn.executable("python") == 1 then
+        python_cmd = { "python" }
+      elseif vim.fn.executable("python3") == 1 then
+        python_cmd = { "python3" }
+      end
+    else
+      if vim.fn.executable("python3") == 1 then
+        python_cmd = { "python3" }
+      elseif vim.fn.executable("python") == 1 then
+        python_cmd = { "python" }
+      end
+    end
+
+    if not python_cmd then
+      vim.notify("No se encontró Python (python3/python) en el PATH.", vim.log.levels.ERROR)
+      return
+    end
+
+    local cmd = vim.list_extend(vim.deepcopy(python_cmd), {
       script_path,
       "--format",
       choice.format,
       "--vault-dir",
       wiki_dir,
-    }
+    })
     if buf_path ~= "" then
       vim.list_extend(cmd, { "--source-path", buf_path })
     end

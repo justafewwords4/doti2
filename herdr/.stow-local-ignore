@@ -1,0 +1,5 @@
+^/windows
+^/README.*
+\.git
+\.gitignore
+\.stow-local-ignore

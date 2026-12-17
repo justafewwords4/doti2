@@ -8,6 +8,18 @@ if [ ! -d "$WIKI_DIR" ]; then
   mkdir -p "$WIKI_DIR"
 fi
 
+if command -v cygpath >/dev/null 2>&1; then
+  WIKI_DIR_WIN="$(cygpath -w "$WIKI_DIR")"
+  if [ "$#" -eq 0 ]; then
+    cd "$WIKI_DIR"
+    export WIKI_DIR="$WIKI_DIR_WIN"
+    exec nvim "$WIKI_DIR_WIN"
+  else
+    export WIKI_DIR="$WIKI_DIR_WIN"
+    exec nvim "$@"
+  fi
+fi
+
 if [ "$#" -eq 0 ]; then
   cd "$WIKI_DIR"
   exec nvim "$WIKI_DIR"

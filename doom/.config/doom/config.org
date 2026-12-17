@@ -1,16 +1,27 @@
 #+title: Config
+#+property: header-args:emacs-lisp :tangle yes
 
 * UI
 #+begin_src emacs-lisp
-;; (setq doom-theme 'doom-one)
 (setq doom-theme 'doom-one)
-(setq doom-font (font-spec :size 18))
-;; numbers are disabled. For relative line numbers, set this to `relative'.
-(setq display-line-numbers-type `relative)
+(setq display-line-numbers-type 'relative)
 (setq org-ellipsis " ⤷")
-(setq org-directory "~/Sync/org")
-(setq doom-font (font-spec :family "Hasklug Nerd Font" :size 18)
-      doom-variable-pitch-font (font-spec :family "Hasklug Nerd Font" :size 18))
+(setq org-directory (expand-file-name "~/Sync/org"))
+
+(let* ((font-size (if (eq system-type 'darwin) 15 18))
+       (preferred-fonts '("Hasklug Nerd Font"
+                          "UbuntuMono Nerd Font"
+                          "JetBrainsMono Nerd Font"
+                          "Cascadia Code"
+                          "Menlo"
+                          "Consolas"))
+       (available-font (when (and (display-graphic-p) (fboundp 'font-family-list))
+                         (seq-find (lambda (f) (member f (font-family-list)))
+                                   preferred-fonts))))
+  (if available-font
+      (setq doom-font (font-spec :family available-font :size font-size)
+            doom-variable-pitch-font (font-spec :family available-font :size font-size))
+    (setq doom-font (font-spec :size font-size))))
 #+end_src
 
 * Org Mode Stuff
@@ -95,6 +106,15 @@
 ** Navegación entre ventanas, salvar archivo, etc
 #+begin_src emacs-lisp
 (setq-default evil-escape-key-sequence "jj")
+
+(defun my/toggle-terminal ()
+  "Abre vterm en Linux/macOS o eshell en Windows."
+  (interactive)
+  (if (and (not (memq system-type '(windows-nt ms-dos cygwin)))
+           (fboundp '+vterm/toggle))
+      (+vterm/toggle nil)
+    (eshell)))
+
 ;; (map! :map general-override-mode-map :desc "Unbind s" :n "s" nil)
 (map! :map general-override-mode-map :desc "Save buffer" :n "ss" 'save-buffer)
 (map! :map general-override-mode-map :desc "Close buffer" :n "sq" 'evil-save-and-close)
@@ -106,16 +126,20 @@
 (map! :map general-override-mode-map :desc "Go Down Window" :n "sj" 'evil-window-down)
 (map! :map general-override-mode-map :desc "Go Up Window" :n "sk" 'evil-window-up)
 (map! :map general-override-mode-map :desc "Org Agenda" :n "sa" 'org-agenda)
-(map! :map general-override-mode-map :desc "Org Agenda" :n "sb" 'org-archive-subtree)
-(map! :map general-override-mode-map :desc "Toggle Term" :n "C-t" #'+vterm/toggle)
-(map! :map general-override-mode-map :desc "Toggle Term" :n "st" #'+vterm/toggle)
-(map! :map general-override-mode-map :desc "Toggle Term" :i "C-t" #'+vterm/toggle)
-(evil-set-initial-state 'magit-status-mode 'normal)
-(evil-define-key 'normal magit-status-mode-map "t" 'magit-stage-files)
-(evil-define-key 'insert 'global-map (kbd "C-j") 'evil-next-line)
-(evil-define-key 'insert 'global-map (kbd "C-k") 'evil-previous-line)
-(evil-define-key 'insert 'global-map (kbd "C-h") 'evil-backward-char)
-(evil-define-key 'insert 'global-map (kbd "C-l") 'evil-forward-char)
+(map! :map general-override-mode-map :desc "Org Archive" :n "sb" 'org-archive-subtree)
+(map! :map general-override-mode-map :desc "Toggle Term" :n "C-t" #'my/toggle-terminal)
+(map! :map general-override-mode-map :desc "Toggle Term" :n "st" #'my/toggle-terminal)
+(map! :map general-override-mode-map :desc "Toggle Term" :i "C-t" #'my/toggle-terminal)
+
+(after! magit
+  (evil-set-initial-state 'magit-status-mode 'normal)
+  (evil-define-key 'normal magit-status-mode-map "t" 'magit-stage-files))
+
+(after! evil
+  (evil-define-key 'insert 'global-map (kbd "C-j") 'evil-next-line)
+  (evil-define-key 'insert 'global-map (kbd "C-k") 'evil-previous-line)
+  (evil-define-key 'insert 'global-map (kbd "C-h") 'evil-backward-char)
+  (evil-define-key 'insert 'global-map (kbd "C-l") 'evil-forward-char))
 #+end_src
 
 ** Denote (Segundo Cerebro)
@@ -123,7 +147,7 @@
 (defun my/open-second-brain-index ()
   "Abre el índice raíz del Segundo Cerebro."
   (interactive)
-  (find-file "/home/felipe/Sync/org/index.org"))
+  (find-file (expand-file-name "index.org" org-directory)))
 
 (map! :map general-override-mode-map
       (:prefix ("sd" . "Denote")
@@ -143,30 +167,31 @@
 
 ** Acentos en Wayland (PGTK)
 #+begin_src emacs-lisp :tangle yes
-;; Doom desactiva el contexto IM de GTK en PGTK, lo que rompe las teclas muertas (acentos).
-(setq pgtk-use-im-context-on-new-connection t)
-(when (and (eq window-system 'pgtk)
-           (fboundp 'pgtk-use-im-context))
-  (pgtk-use-im-context t))
+;; Doom desactiva el contexto IM de GTK en PGTK (Linux/Wayland), lo que rompe las teclas muertas (acentos).
+(when (eq system-type 'gnu/linux)
+  (setq pgtk-use-im-context-on-new-connection t)
+  (when (and (eq window-system 'pgtk)
+             (fboundp 'pgtk-use-im-context))
+    (pgtk-use-im-context t)))
 #+end_src
 
 * Packages
 ** Beacon
 #+begin_src emacs-lisp
-  (use-package beacon ;; This applies a beacon effect to the highlighted line
-     :config
-     (beacon-mode 1))
+(use-package! beacon ;; This applies a beacon effect to the highlighted line
+  :config
+  (beacon-mode 1))
 #+end_src
 
 ** Auto dim other buffers
 #+begin_src emacs-lisp :tangle yes
-  (use-package auto-dim-other-buffers
+(use-package! auto-dim-other-buffers
   :config
   (auto-dim-other-buffers-mode t))
 #+end_src
 ** Captain
 #+begin_src emacs-lisp :tangle yes
-(use-package captain)
+(use-package! captain)
 
 (add-hook 'org-mode-hook #'captain-mode)
 (add-hook 'text-mode-hook
@@ -177,6 +202,9 @@
 * Denote
 
 #+begin_src emacs-lisp
-(load "/home/felipe/Sync/org/config/emacs-second-brain.el")
+(setq my/second-brain-dir org-directory)
+(let ((second-brain-config (expand-file-name "config/emacs-second-brain.el" org-directory)))
+  (when (file-exists-p second-brain-config)
+    (load second-brain-config nil 'nomessage)))
 (setq denote-prompts '(subdirectory title keywords))
 #+end_src

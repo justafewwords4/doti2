@@ -54,3 +54,19 @@ vim.api.nvim_create_autocmd("InsertCharPre", {
     end
   end,
 })
+
+-- Sincronizar directorio de trabajo con la raíz del proyecto/Git al abrir archivos
+local root_augroup = vim.api.nvim_create_augroup("auto_project_root", { clear = true })
+vim.api.nvim_create_autocmd({ "BufEnter", "BufReadPost" }, {
+  group = root_augroup,
+  callback = function()
+    local bufname = vim.api.nvim_buf_get_name(0)
+    if bufname ~= "" and not bufname:match("^%a+://") and vim.fn.filereadable(bufname) == 1 then
+      local root = vim.fs.root(0, { ".git", "package.json", "Cargo.toml", ".herdr" })
+      if root and root ~= vim.fn.getcwd() then
+        vim.fn.chdir(root)
+      end
+    end
+  end,
+})
+
