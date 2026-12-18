@@ -10,5 +10,4 @@ ExecStart=/usr/bin/rclone bisync unpretexto:zettelkasten %h/zettelkasten \
     --conflict-loser num \
     --resilient \
     --recover \
-    --max-lock 2m \
-    --verbose
+    --max-lock 2m

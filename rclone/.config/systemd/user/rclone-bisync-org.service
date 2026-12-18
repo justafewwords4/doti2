@@ -10,5 +10,4 @@ ExecStart=/usr/bin/rclone bisync org:/ %h/Sync/org/ \
     --conflict-loser num \
     --resilient \
     --recover \
-    --max-lock 2m \
-    --verbose
+    --max-lock 2m
