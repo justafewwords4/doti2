@@ -1,0 +1,14 @@
+[Unit]
+Description=Rclone bisync for Zettelkasten (unpretexto:zettelkasten <-> ~/zettelkasten)
+ConditionPathIsDirectory=%h/zettelkasten
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rclone bisync unpretexto:zettelkasten %h/zettelkasten \
+    --create-empty-src-dirs \
+    --conflict-resolve newer \
+    --conflict-loser num \
+    --resilient \
+    --recover \
+    --max-lock 2m \
+    --verbose
