@@ -8,7 +8,7 @@
 (setq org-ellipsis " ⤷")
 (setq org-directory (expand-file-name "~/Sync/org"))
 
-(let* ((font-size (if (eq system-type 'darwin) 20 23))
+(let* ((font-size (if (eq system-type 'darwin) 14 16))
        (preferred-fonts '("Hasklug Nerd Font"
                           "UbuntuMono Nerd Font"
                           "JetBrainsMono Nerd Font"

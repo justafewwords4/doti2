@@ -1,0 +1,14 @@
+[Unit]
+Description=Rclone bisync for Org (org:/ <-> ~/Sync/org/)
+ConditionPathIsDirectory=%h/Sync/org
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rclone bisync org:/ %h/Sync/org/ \
+    --create-empty-src-dirs \
+    --conflict-resolve newer \
+    --conflict-loser num \
+    --resilient \
+    --recover \
+    --max-lock 2m \
+    --verbose
