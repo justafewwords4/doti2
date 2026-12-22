@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Uso: yt-mp3 <url-de-youtube> [opciones extra de yt-dlp...]
+
+Descarga el audio en formato MP3 usando yt-dlp y las cookies de Firefox.
+
+Ejemplos:
+  yt-mp3 "https://youtu.be/4mkbodv-MiM"
+  yt-mp3 -P ~/Downloads "https://youtu.be/4mkbodv-MiM"
+EOF
+}
+
+if [[ $# -eq 0 || "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+  exit $([[ $# -eq 0 ]] && echo 1 || echo 0)
+fi
+
+if ! command -v yt-dlp >/dev/null 2>&1; then
+  echo "Error: yt-dlp no está instalado o no está en el PATH." >&2
+  exit 1
+fi
+
+exec yt-dlp --cookies-from-browser firefox -t mp3 "$@"
