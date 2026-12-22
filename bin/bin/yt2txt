@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="$HOME/.local/bin:$HOME/bin:$PATH"
+
+MODEL="${MLX_WHISPER_MODEL:-mlx-community/whisper-large-v3-turbo}"
+LANGUAGE=""
+FORMAT="txt"
+OUT_DIR="."
+KEEP_AUDIO=0
+INPUT=""
+
+usage() {
+  cat <<'EOF'
+Uso: yt2txt [opciones] <url-de-youtube | archivo-de-audio>
+
+Descarga el audio de YouTube usando yt-mp3 y lo transcribe localmente con
+mlx_whisper. Por defecto detecta el idioma automáticamente (español, inglés,
+etc.) usando un modelo multilingüe.
+
+Opciones:
+  -l, --language <cod>   Forzar idioma (ej: es, en). Si se omite, autodetecta.
+  -o, --output-dir <dir> Carpeta de salida (por defecto: directorio actual).
+  -f, --format <fmt>     Formato de salida: txt, srt, vtt, tsv, json, all
+                         (por defecto: txt).
+  -m, --model <repo>     Modelo de MLX Whisper
+                         (por defecto: mlx-community/whisper-large-v3-turbo).
+  -k, --keep-audio       Conservar también el archivo .mp3 en la carpeta de salida.
+  -h, --help             Mostrar esta ayuda.
+
+Ejemplos:
+  yt2txt "https://youtu.be/4mkbodv-MiM"
+  yt2txt -l en "https://youtu.be/VIDEO_EN_INGLES"
+  yt2txt -l es -o ~/Downloads -k "https://youtu.be/4mkbodv-MiM"
+  yt2txt -l en ./audio-local.mp3
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -l|--language)
+      [[ $# -ge 2 ]] || { echo "Error: $1 requiere un código de idioma (ej: es, en)." >&2; exit 1; }
+      LANGUAGE="$2"
+      shift 2
+      ;;
+    -o|--output-dir)
+      [[ $# -ge 2 ]] || { echo "Error: $1 requiere una carpeta de salida." >&2; exit 1; }
+      OUT_DIR="$2"
+      shift 2
+      ;;
+    -f|--format)
+      [[ $# -ge 2 ]] || { echo "Error: $1 requiere un formato (txt, srt, vtt, tsv, json, all)." >&2; exit 1; }
+      FORMAT="$2"
+      shift 2
+      ;;
+    -m|--model)
+      [[ $# -ge 2 ]] || { echo "Error: $1 requiere un nombre de modelo." >&2; exit 1; }
+      MODEL="$2"
+      shift 2
+      ;;
+    -k|--keep-audio)
+      KEEP_AUDIO=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      echo "Error: opción desconocida: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+    *)
+      if [[ -n "$INPUT" ]]; then
+        echo "Error: solo se esperaba una URL o archivo de entrada." >&2
+        exit 1
+      fi
+      INPUT="$1"
+      shift
+      ;;
+  esac
+done
+
+if [[ -z "$INPUT" && $# -gt 0 ]]; then
+  INPUT="$1"
+fi
+
+if [[ -z "$INPUT" ]]; then
+  usage >&2
+  exit 1
+fi
+
+if ! command -v mlx_whisper >/dev/null 2>&1; then
+  echo "Error: mlx_whisper no está instalado o no está en el PATH." >&2
+  exit 1
+fi
+
+mkdir -p "$OUT_DIR"
+
+AUDIO_FILES=()
+WORK_DIR=""
+
+cleanup() {
+  if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
+    rm -rf "$WORK_DIR"
+  fi
+}
+trap cleanup EXIT
+
+if [[ -f "$INPUT" ]]; then
+  AUDIO_FILES+=("$INPUT")
+else
+  SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+  if [[ -x "$SCRIPT_DIR/yt-mp3" ]]; then
+    YT_MP3="$SCRIPT_DIR/yt-mp3"
+  elif command -v yt-mp3 >/dev/null 2>&1; then
+    YT_MP3="$(command -v yt-mp3)"
+  else
+    echo "Error: no se encontró el script yt-mp3." >&2
+    exit 1
+  fi
+
+  WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/yt2txt.XXXXXX")"
+  echo "==> Descargando audio con yt-mp3..."
+  "$YT_MP3" -P "$WORK_DIR" "$INPUT"
+
+  shopt -s nullglob
+  for f in "$WORK_DIR"/*.mp3; do
+    if [[ "$KEEP_AUDIO" -eq 1 ]]; then
+      dest="$OUT_DIR/$(basename "$f")"
+      mv "$f" "$dest"
+      AUDIO_FILES+=("$dest")
+    else
+      AUDIO_FILES+=("$f")
+    fi
+  done
+  shopt -u nullglob
+
+  if [[ ${#AUDIO_FILES[@]} -eq 0 ]]; then
+    echo "Error: no se encontró ningún archivo .mp3 descargado." >&2
+    exit 1
+  fi
+fi
+
+WHISPER_ARGS=(
+  --model "$MODEL"
+  --output-dir "$OUT_DIR"
+  --output-format "$FORMAT"
+)
+
+if [[ -n "$LANGUAGE" ]]; then
+  WHISPER_ARGS+=(--language "$LANGUAGE")
+fi
+
+echo "==> Transcribiendo con mlx_whisper (modelo: $MODEL, idioma: ${LANGUAGE:-auto})..."
+mlx_whisper "${WHISPER_ARGS[@]}" "${AUDIO_FILES[@]}"
+echo "==> Listo. Archivos guardados en: $OUT_DIR"
