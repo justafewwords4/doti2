@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""CLI local `kg-ask` para consultar tu grafo de videos en bebote (:8787).
+
+Lee configuración desde ~/.config/yt-knowledge/client.env (o variables de entorno):
+  BEBOTE_IP=192.168.1.105
+  BEBOTE_PORT=8787
+  BEBOTE_API_TOKEN=...
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+
+def load_env_file() -> None:
+    candidates = [
+        Path.home() / ".config" / "yt-knowledge" / "client.env",
+        Path.home() / ".config" / "yt-knowledge" / "bebote.env",
+    ]
+    for path in candidates:
+        if path.exists():
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+def call_api(method: str, url: str, token: str, payload: dict | None = None, timeout: int = 240) -> dict:
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def main() -> int:
+    load_env_file()
+    parser = argparse.ArgumentParser(description="Consultar el grafo de videos en bebote")
+    parser.add_argument("question", nargs="*", help="Pregunta sobre tus videos indexados")
+    parser.add_argument("--ip", default=os.environ.get("BEBOTE_IP", "192.168.1.105"))
+    parser.add_argument("--port", default=os.environ.get("BEBOTE_PORT", "8787"))
+    parser.add_argument("-k", "--top-k", type=int, default=5, help="Máximo de videos en contexto")
+    parser.add_argument("--unload", action="store_true", help="Descargar el LLM de VRAM al responder")
+    parser.add_argument("--status", action="store_true", help="Mostrar estado del grafo y GPU en bebote")
+    parser.add_argument("--reindex", action="store_true", help="Reindexar todos los videos en knowledge.db")
+    args = parser.parse_args()
+
+    base = f"http://{args.ip}:{args.port}"
+    token = os.environ.get("BEBOTE_API_TOKEN", "").strip()
+
+    try:
+        if args.status:
+            data = call_api("GET", f"{base}/health", token, timeout=10)
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+            return 0
+        if args.reindex:
+            data = call_api("POST", f"{base}/reindex", token, payload={}, timeout=60)
+            print(json.dumps(data, indent=2, ensure_ascii=False))
+            return 0
+
+        question = " ".join(args.question).strip()
+        if not question:
+            parser.print_help()
+            return 1
+
+        data = call_api(
+            "POST",
+            f"{base}/ask",
+            token,
+            payload={"question": question, "top_k": args.top_k, "unload": args.unload},
+            timeout=240,
+        )
+        print(data.get("answer", ""))
+        return 0
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        print(f"Error HTTP {exc.code}: {detail}", file=sys.stderr)
+        return 1
+    except Exception as exc:
+        print(f"Error conectando con bebote ({base}): {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
